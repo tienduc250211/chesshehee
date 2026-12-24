@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import type { Square } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import type { PieceType, TimeControlKey, PlayerProfile } from '../types';
 import { replay } from '../utils/replay';
 import { useOnline } from '../hooks/useOnline';
@@ -27,6 +27,29 @@ interface OnlineGameViewProps {
   username: string;
   ratings: PlayerProfile['ratings'];
   onEloUpdate?: (category: string, newRating: number, stat: 'wins' | 'losses' | 'draws') => void;
+}
+
+function Warmup() {
+  const [board, setBoard] = useState(() => replay(['e4','e5','Bc4','Nc6','Qh5','Nf6']));
+  const [note, setNote] = useState('Trắng đi trước');
+  const won = board.isCheckmate();
+  return <section className="warm">
+    <div className="warmtitle"><span><Zap size={17}/> Khởi động</span><small>Chiếu hết trong 1 nước</small></div>
+    <ChessBoard game={board} disabled={won} onMove={(from,to) => {
+      const next = new Chess(board.fen());
+      next.move({from,to});
+      if (!next.isCheckmate()) { setNote('Chưa chiếu hết. Thử lại nhé!'); return false; }
+      setBoard(next);
+      setNote('Chính xác! Qxf7#');
+      return true;
+    }}/>
+    <div className="warmfoot"><span aria-live="polite">{note}</span>
+      <button onClick={() => {
+        if (won) { setBoard(replay(['e4','e5','Bc4','Nc6','Qh5','Nf6'])); setNote('Trắng đi trước'); }
+        else setNote('Hậu và tượng cùng nhắm vào f7.');
+      }}>{won ? 'Chơi lại' : 'Gợi ý'}</button>
+    </div>
+  </section>;
 }
 
 export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
@@ -114,51 +137,13 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
   // If no active session, show the Lobby (Matchmaking + Room creation)
   if (!activeSession) {
     return (
-      <div className="max-w-4xl mx-auto w-full p-4 flex flex-col gap-6">
-        {error && <p role="alert" className="text-red-300">{error}</p>}
-        {/* Connection status banner */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-xs shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'
-              }`}
-            />
-            <div className="flex items-center gap-2">
-              <span className="text-stone-300 font-mono">
-                Máy chủ OpenChess:{' '}
-                <strong className={isConnected ? 'text-emerald-400' : 'text-red-400'}>
-                  {isConnected
-                    ? connectionType === 'ws'
-                      ? 'Trực tuyến (WebSocket Real-time)'
-                      : 'Trực tuyến (HTTP Fast-Sync Engine)'
-                    : 'Mất kết nối'}
-                </strong>
-              </span>
-              {pingMs > 0 && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 font-mono border border-stone-700">
-                  {pingMs}ms
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={checkConnection}
-              disabled={isChecking}
-              title="Kiểm tra lại kết nối máy chủ"
-              className="flex items-center gap-1.5 px-2.5 py-1 bg-stone-800 hover:bg-stone-700 disabled:opacity-50 text-stone-300 rounded-lg transition cursor-pointer text-[11px] font-mono"
-            >
-              <RotateCw className={`w-3 h-3 ${isChecking ? 'animate-spin' : ''}`} />
-              <span>{isChecking ? 'Đang kiểm tra...' : 'Làm mới'}</span>
-            </button>
-            <span className="text-stone-400 font-mono hidden sm:inline">
-              Kỳ thủ: <strong className="text-amber-400">{username}</strong> ({ratings.blitz} Elo)
-            </span>
-          </div>
-        </div>
-
+      <div className="lobby">
+        <Warmup/>
+        <section className="games">
+          <div className="live"><i style={{background:isConnected?'#67e4bd':'#ef9960'}}/>{isConnected ? 'Trực tuyến' : 'Đang kết nối'} · {pingMs} ms <button aria-label="Kiểm tra kết nối" disabled={isChecking} onClick={checkConnection}><RotateCw size={13}/></button></div>
+          <h1>Tìm đối thủ</h1>
+          <p>Chọn thời gian để ghép trận ngay.</p>
+          {error && <p role="alert" className="text-red-300">{error}</p>}
         {/* Searching Pool Overlay */}
         {isSearchingPool && (
           <div className="bg-stone-900 border border-amber-500/50 p-6 rounded-xl flex flex-col items-center text-center gap-3 shadow-xl animate-fade-in">
@@ -219,56 +204,24 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           </div>
         )}
 
-        {/* Quick Matchmaking Grid */}
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-stone-300 flex items-center gap-2">
-              <Zap className="w-4 h-4 text-amber-400" />
-              Ghép trận ngẫu nhiên
-            </h2>
-            <span className="text-xs text-stone-400">Chọn mốc thời gian để bắt đầu</span>
+          <div className="quick">
+            {TIME_CONTROLS.map(tc => {
+              const Icon = tc.category === 'Bullet' ? Zap : tc.category === 'Blitz' ? Flame : Clock;
+              return <button key={tc.key} disabled={isSearchingPool || !!createdRoomCode} onClick={() => handleJoinPool(tc.key)}>
+                <Icon size={18} className={tc.category}/><b>{tc.key}</b><span>{tc.category}</span>
+              </button>;
+            })}
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {TIME_CONTROLS.map((tc) => (
-              <button
-                key={tc.key}
-                onClick={() => handleJoinPool(tc.key)}
-                disabled={isSearchingPool || !!createdRoomCode}
-                className="p-4 bg-stone-900 hover:bg-stone-800/80 active:bg-stone-800 border border-stone-800 hover:border-amber-500/50 rounded-xl flex flex-col items-center text-center gap-1.5 transition-all group cursor-pointer"
-              >
-                <div className="w-8 h-8 rounded-full bg-stone-800 group-hover:bg-amber-500/20 text-stone-400 group-hover:text-amber-400 flex items-center justify-center transition">
-                  {tc.category === 'Bullet' ? (
-                    <Zap className="w-4 h-4" />
-                  ) : tc.category === 'Blitz' ? (
-                    <Flame className="w-4 h-4" />
-                  ) : (
-                    <Clock className="w-4 h-4" />
-                  )}
-                </div>
-                <span className="text-sm font-bold text-stone-200 group-hover:text-amber-400">
-                  {tc.key}
-                </span>
-                <span className="text-[11px] text-stone-400">{tc.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Private Room / Invite Section */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-stone-800">
+          <div className="private">
           {/* Create Room */}
           <div className="bg-stone-900 border border-stone-800 rounded-xl p-5 flex flex-col gap-3">
             <h3 className="text-sm font-bold text-stone-200 flex items-center gap-2">
               <Users className="w-4 h-4 text-amber-400" />
-              Tạo phòng riêng đấu bạn bè
+              Mời bạn bè
             </h3>
-            <p className="text-xs text-stone-400 leading-relaxed">
-              Tạo phòng tùy chỉnh thời gian và nhận liên kết trực tiếp để gửi cho bạn bè qua Zalo, Messenger hoặc Discord.
-            </p>
             <div className="flex gap-2 mt-auto">
               <select
-                value={selectedTimeControl}
+                aria-label="Thời gian phòng riêng" value={selectedTimeControl}
                 onChange={(e) => setSelectedTimeControl(e.target.value as TimeControlKey)}
                 className="bg-stone-950 border border-stone-700 text-stone-200 text-xs rounded-lg px-3 py-2 outline-hidden"
               >
@@ -292,18 +245,15 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           <div className="bg-stone-900 border border-stone-800 rounded-xl p-5 flex flex-col gap-3">
             <h3 className="text-sm font-bold text-stone-200 flex items-center gap-2">
               <Link className="w-4 h-4 text-amber-400" />
-              Tham gia bằng mã phòng
+              Nhập mã phòng
             </h3>
-            <p className="text-xs text-stone-400 leading-relaxed">
-              Bạn có mã phòng từ bạn bè? Nhập mã 6 ký tự vào đây để vào bàn thi đấu ngay lập tức.
-            </p>
             <div className="flex gap-2 mt-auto">
               <input
                 type="text"
                 placeholder="Ví dụ: AB12CD"
                 value={inputRoomCode}
                 onChange={(e) => setInputRoomCode(e.target.value.toUpperCase())}
-                maxLength={8}
+                maxLength={6} aria-label="Mã phòng" onKeyDown={e => { if (e.key === "Enter" && !createdRoomCode && !isSearchingPool) handleJoinByCode(); }}
                 className="flex-1 bg-stone-950 border border-stone-700 text-stone-100 placeholder-stone-600 text-xs rounded-lg px-3 py-2 font-mono uppercase outline-hidden focus:border-amber-500"
               />
               <button
@@ -316,6 +266,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
             </div>
           </div>
         </div>
+        </section>
       </div>
     );
   }

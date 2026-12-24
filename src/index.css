@@ -139,3 +139,69 @@
   transform: translate(650%, 0) rotate(30deg);
 }
 
+
+/* OpenChess club */
+.club {
+  --color-stone-950:#0c121b; --color-stone-900:#151e29; --color-stone-800:#233041;
+  --color-stone-700:#33465a; --color-stone-500:#8798ac; --color-stone-400:#acbbcb;
+  --color-amber-200:#befde9; --color-amber-300:#83efd1; --color-amber-400:#68e6c0;
+  --color-amber-500:#52dbb4; --color-amber-600:#39bf9b;
+  background:#0c121b; padding-left:216px; font-family:Inter,system-ui,sans-serif;
+}
+.club button:not(:disabled){cursor:pointer}
+.club button:focus-visible,.club input:focus-visible,.club select:focus-visible{outline:2px solid #72ecc8;outline-offset:2px}
+.club>main{background:radial-gradient(ellipse at 35% 42%,#1b394552,transparent 67%),#0c121bba}
+.club>footer{background:#101721}
+.rail,.clubbar{background:#101721;border-color:#233041;position:relative}
+.rail{width:216px;position:fixed;inset:0 auto 0 0;border-right:1px solid #233041;z-index:45;overflow:auto;padding:17px 14px;display:flex;flex-direction:column;gap:21px}
+.wordmark{display:flex;align-items:center;font-weight:800;font-size:21px;letter-spacing:-.85px;padding-left:5px}
+.wordmark span,.warmfoot button{color:#68e6c0}
+.rail h2,.live{text-transform:uppercase;font-size:10.5px;letter-spacing:1.6px;font-weight:700;color:#8498ac}
+.rail h2{margin:0 0 7px 14px}
+.rail nav button,.login{display:flex;align-items:center;width:100%;gap:12px;padding:10px 13px;color:#b6c3d2;border-radius:9px;font-size:14px;font-weight:550}
+.rail nav button:hover,.login:hover{background:#1c2939;color:white}
+.rail nav [aria-current]{background:#173735;color:#76efca}
+.login{margin-top:auto}
+.clubbar{display:flex;align-items:center;gap:22px;min-height:74px;z-index:20;border-bottom:1px solid #233041;padding:0 3vw}
+.clubbar strong{font-size:18px}
+.hamburger{display:none}
+.clubuser{display:flex;align-items:center;gap:10px;text-align:left;font-size:13px;font-weight:650}
+.clubuser span{background:#244740;color:#8bf7d4;border-radius:50%;display:grid;place-items:center;width:37px;height:37px;font-size:17px}
+.clubuser div{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clubuser small{display:block;color:#a5b6ca;font-weight:500}
+.lobby{width:100%;max-width:1110px;display:grid;grid-template-columns:1.12fr 1fr;gap:clamp(24px,3.6vw,60px);align-items:center}
+.warm,.games{min-width:0}
+.warm>div.relative>div.relative{width:100%;height:auto;aspect-ratio:1;border:0;border-radius:12px}
+.warmtitle,.warmfoot,.live,.warmtitle span{display:flex;align-items:center;gap:8px}
+.warmtitle,.warmfoot{justify-content:space-between;padding:14px 0}
+.warmtitle span{font-weight:700;font-size:16px}
+.warmtitle svg{color:#72ecc8}
+.warmtitle small,.warmfoot,.games>p{color:#acbbcb;font-size:14px}
+.warmfoot button{border:1px solid #324657;padding:5px 14px;border-radius:20px;font-weight:600}
+.live{letter-spacing:1px;color:#a7c8c3}
+.live i{width:7px;height:7px;border-radius:50%}
+.games h1{font-size:clamp(32px,3vw,46px);font-weight:760;letter-spacing:-1.5px;margin-top:8px}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:23px 0}
+.quick button{padding:16px 4px;border-radius:14px;display:grid;justify-items:center;background:linear-gradient(145deg,#1c2a3a,#151f2b);border:1px solid #2c3a4a;transition:.18s}
+.quick b{font-size:25px;letter-spacing:-.5px;margin-top:4px}
+.quick span{color:#b2bfd0;font-size:12px}
+.quick button:enabled:hover{border-color:#6feec3;transform:translateY(-3px);background:#203942}
+.quick button:disabled{opacity:.45}
+.Bullet{color:#ffd176}.Blitz{color:#fa976d}.Rapid{color:#81baff}
+.private{display:grid;gap:12px}
+.private>div{background:#141e2a;border-radius:15px;padding:16px;border-color:#293748}
+.private :is(input,select,button){font-size:13px;min-height:40px;min-width:0;padding:8px 10px}
+.private input,.private select{flex:1.4}
+.private button{flex:1}
+@media(max-width:1150px){
+.club{padding-left:0}.rail{display:none}.rail.opened{display:flex}.hamburger{display:block}
+}
+@media(max-width:840px){
+.lobby{grid-template-columns:1fr;max-width:540px}.games{grid-row:1}
+.clubbar{min-height:60px;gap:14px;padding:0 16px}.clubbar strong{font-size:16px}
+.clubuser div{max-width:112px}.club>main{padding:20px 14px;justify-content:flex-start}
+.quick{margin:16px 0;gap:8px}.quick button{padding:10px 4px}.quick b{font-size:22px}
+.private>div{padding:13px}.private button{font-size:12px}
+.warmtitle small,.warmfoot{font-size:12px}
+}
+@media(max-width:380px){.clubuser div{display:none}.private select{width:48%}}
