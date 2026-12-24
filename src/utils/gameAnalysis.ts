@@ -1,24 +1,21 @@
 import { Chess } from 'chess.js';
-import { GameAnalysisReport, AnalyzedMove, MoveQuality, PieceColor } from '../types';
-import { evaluateBoard, getAiBestMove } from './chessEngine';
+import { GameAnalysisReport, AnalyzedMove, MoveQuality } from '../types';
+import { evaluateBoard } from './chessEngine';
 import { CHESS_OPENINGS } from '../data/openingsData';
 
-/**
- * Calculates accuracy percentage based on centipawn loss
- */
-function calculateAccuracy(lossList: number[]): number {
-  if (lossList.length === 0) return 95.0;
-  // Weighted harmonic conversion
-  const avgLoss = lossList.reduce((a, b) => a + b, 0) / lossList.length;
-  // CAPS-like model: loss 0 -> 98%, loss 50 -> 85%, loss 100 -> 72%, loss 200 -> 50%
-  const acc = 100 / (1 + Math.exp((avgLoss - 70) / 45));
-  return Math.max(25, Math.min(99.4, Math.round(acc * 10) / 10));
+// Piecewise interpolation through the product's reference points (centipawns, %).
+export function calculateAccuracy(lossList: number[]) {
+  if (!lossList.length) return 0;
+  const avg = lossList.reduce((sum, loss) => sum + loss, 0) / lossList.length;
+  const score = avg <= 100 ? 98 - 0.26 * avg :
+    avg <= 200 ? 72 - 0.22 * (avg - 100) : 50 * Math.exp(-(avg - 200) / 200);
+  return Math.round(score * 10) / 10;
 }
 
 /**
  * Detects opening from initial moves
  */
-export function identifyOpening(movesSan: string[]): { name: string; eco: string } | null {
+export function identifyOpening(movesSan: string[]): { name: string; eco: string; length: number } | null {
   let bestMatch: { name: string; eco: string; length: number } | null = null;
 
   for (const opening of CHESS_OPENINGS) {
@@ -40,7 +37,7 @@ export function identifyOpening(movesSan: string[]): { name: string; eco: string
     }
   }
 
-  return bestMatch ? { name: bestMatch.name, eco: bestMatch.eco } : null;
+  return bestMatch;
 }
 
 /**
@@ -83,7 +80,7 @@ export async function analyzeGameMoves(
   };
 
   const detectedOpening = identifyOpening(movesSan);
-  const bookMovesCount = detectedOpening ? CHESS_OPENINGS.find(o => o.eco === detectedOpening.eco)?.moves.length || 0 : 0;
+  const bookMovesCount = detectedOpening?.length ?? 0;
 
   for (let i = 0; i < movesSan.length; i++) {
     const san = movesSan[i];
@@ -93,43 +90,39 @@ export async function analyzeGameMoves(
     // Eval before move from White's perspective
     const evalBefore = evaluateBoard(game) / 100;
 
-    let moveObj: any = null;
-    try {
-      moveObj = game.move(san);
-    } catch {
-      break;
+    // Compare every candidate from the same position and the same player's perspective.
+    const sign = isWhite ? 1 : -1;
+    let bestScore = -Infinity;
+    let bestSan = '';
+    for (const candidate of game.moves({ verbose: true })) {
+      game.move(candidate);
+      const score = sign * evaluateBoard(game);
+      game.undo();
+      if (score > bestScore) {
+        bestScore = score;
+        bestSan = candidate.san;
+      }
     }
-
-    if (!moveObj) break;
-
-    const evalAfter = evaluateBoard(game) / 100;
+    const moveObj = game.move(san);
+    const playedScore = evaluateBoard(game);
+    const evalAfter = playedScore / 100;
     evalGraph.push(evalAfter);
-
-    // Compute player advantage delta
-    // From player's perspective: before vs after
-    const playerEvalBefore = isWhite ? evalBefore : -evalBefore;
-    const playerEvalAfter = isWhite ? evalAfter : -evalAfter;
-    const diff = playerEvalBefore - playerEvalAfter; // loss in advantage
-    const cpLoss = Math.max(0, Math.round(diff * 100));
+    const cpLoss = Math.min(1000, Math.max(0, bestScore - sign * playedScore));
 
     if (isWhite) whiteLosses.push(cpLoss);
     else blackLosses.push(cpLoss);
 
     let quality: MoveQuality = 'good';
     let commentary: string | undefined;
-    let bestAlternative: string | undefined;
+    const bestAlternative = cpLoss > 15 && i >= bookMovesCount ? bestSan : undefined;
 
     // Check for book moves in opening
     if (i < bookMovesCount) {
       quality = 'book';
       commentary = 'Nước đi lý thuyết chuẩn trong sách khai cuộc.';
-    } else if (moveObj.captured && ['q', 'r'].includes(moveObj.piece) && playerEvalAfter >= playerEvalBefore + 1.2) {
-      // Brilliant sacrifice!
-      quality = 'brilliant';
-      commentary = 'Nước thí quân kiệt xuất mang lại ưu thế quyết định!';
     } else if (cpLoss <= 15) {
       quality = 'best';
-      commentary = 'Nước đi tối ưu nhất theo đánh giá của động cơ.';
+      commentary = 'Điểm đánh giá gần với nước tốt nhất ở độ sâu một lượt.';
     } else if (cpLoss <= 40) {
       quality = 'excellent';
       commentary = 'Nước đi rất chính xác, duy trì thế trận mạnh mẽ.';

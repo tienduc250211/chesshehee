@@ -1,17 +1,8 @@
+import { readMoves } from './utils/replay';
 import React, { useState, useEffect } from 'react';
 import { PlayerProfile, FriendItem, TimeControlKey, ChessOpening, MatchHistoryItem } from './types';
 import { OnlineGameView } from './components/OnlineGameView';
-import { AiGameView } from './components/AiGameView';
-import { PuzzlesView } from './components/PuzzlesView';
-import { NewsView } from './components/NewsView';
-import { ArchitectureView } from './components/ArchitectureView';
 import { ProfileModal } from './components/ProfileModal';
-import { AdminProfileView } from './components/AdminProfileView';
-import { MatchHistoryView } from './components/MatchHistoryView';
-import { FriendsView } from './components/FriendsView';
-import { GameAnalysisView } from './components/GameAnalysisView';
-import { OpeningExplorerView } from './components/OpeningExplorerView';
-import { LeaderboardView } from './components/LeaderboardView';
 import { ThemesModal } from './components/ThemesModal';
 import { SplashScreen } from './components/SplashScreen';
 import { AmbientBackground, BackgroundTheme } from './components/AmbientBackground';
@@ -36,6 +27,17 @@ import {
   Tv,
   LogIn,
 } from 'lucide-react';
+
+const AiGameView = React.lazy(() => import('./components/AiGameView').then(m => ({ default: m.AiGameView })));
+const PuzzlesView = React.lazy(() => import('./components/PuzzlesView').then(m => ({ default: m.PuzzlesView })));
+const NewsView = React.lazy(() => import('./components/NewsView').then(m => ({ default: m.NewsView })));
+const ArchitectureView = React.lazy(() => import('./components/ArchitectureView').then(m => ({ default: m.ArchitectureView })));
+const AdminProfileView = React.lazy(() => import('./components/AdminProfileView').then(m => ({ default: m.AdminProfileView })));
+const MatchHistoryView = React.lazy(() => import('./components/MatchHistoryView').then(m => ({ default: m.MatchHistoryView })));
+const FriendsView = React.lazy(() => import('./components/FriendsView').then(m => ({ default: m.FriendsView })));
+const GameAnalysisView = React.lazy(() => import('./components/GameAnalysisView').then(m => ({ default: m.GameAnalysisView })));
+const OpeningExplorerView = React.lazy(() => import('./components/OpeningExplorerView').then(m => ({ default: m.OpeningExplorerView })));
+const LeaderboardView = React.lazy(() => import('./components/LeaderboardView').then(m => ({ default: m.LeaderboardView })));
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(false);
@@ -77,7 +79,7 @@ export default function App() {
     setProfile((prev) => sanitizeProfile({ ...prev, ...updated }));
   };
 
-  const handleEloUpdate = (category: string, newRating: number) => {
+  const handleEloUpdate = (category: string, newRating: number, stat: 'wins' | 'losses' | 'draws') => {
     setProfile((prev) => {
       const currentRatings = prev.ratings || { bullet: 1500, blitz: 1520, rapid: 1550, puzzle: 1480 };
       const currentStats = prev.stats || { wins: 0, losses: 0, draws: 0, totalGames: 0 };
@@ -89,6 +91,7 @@ export default function App() {
         },
         stats: {
           ...currentStats,
+          [stat]: (currentStats[stat] || 0) + 1,
           totalGames: (currentStats.totalGames || 0) + 1,
         },
       });
@@ -128,12 +131,9 @@ export default function App() {
   };
 
   const handleAnalyzeFromHistory = (match: MatchHistoryItem) => {
-    // Generate sample or extracted moves
-    const sample = [
-      'e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'd3', 'Be7',
-      'O-O', 'O-O', 'Re1', 'd6', 'c3', 'Na5', 'Bb5', 'a6', 'Ba4',
-    ];
-    setAnalysisMoves(sample);
+    const moves = readMoves(match.pgn);
+    if (!moves.length) return alert('Ván này chưa có biên bản hợp lệ.');
+    setAnalysisMoves(moves);
     setAnalysisWhite(match.myColor === 'w' ? profile.username : match.opponentName);
     setAnalysisBlack(match.myColor === 'b' ? profile.username : match.opponentName);
     setCurrentTab('analysis');
@@ -492,11 +492,11 @@ export default function App() {
 
       {/* Main View Area */}
       <main className="flex-1 p-3 sm:p-6 flex flex-col items-center justify-center relative z-10">
+        <React.Suspense fallback={<p role="status">Đang tải…</p>}>
         {currentTab === 'online' && (
           <OnlineGameView
-            userId={profile.id}
             username={profile.username}
-            userElo={profile.ratings?.blitz ?? 1520}
+            ratings={profile.ratings}
             onEloUpdate={handleEloUpdate}
           />
         )}
@@ -579,6 +579,7 @@ export default function App() {
         {currentTab === 'architecture' && (
           <ArchitectureView />
         )}
+        </React.Suspense>
       </main>
 
       {/* Footer with Theme Selector & Credits */}

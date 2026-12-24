@@ -1,8 +1,8 @@
+import { readMoves } from '../utils/replay';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Chess, Square } from 'chess.js';
 import { ChessBoard } from './ChessBoard';
 import { GameAnalysisReport, AnalyzedMove, MoveQuality } from '../types';
-import { analyzeGameMoves } from '../utils/gameAnalysis';
 import { loadMatchHistory } from '../utils/historyStorage';
 import {
   BrainCircuit,
@@ -77,20 +77,29 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
   const matchHistory = useMemo(() => loadMatchHistory(), []);
 
-  // Run analysis on moves
-  const runAnalysis = async (moves: string[], white: string, black: string) => {
+  const analysisWorker = React.useRef<Worker | null>(null);
+  const [analysisError, setAnalysisError] = useState('');
+  const runAnalysis = (moves: string[], white: string, black: string) => {
+    analysisWorker.current?.terminate();
+    const worker = new Worker(new URL('../workers/analysis.ts', import.meta.url), { type: 'module' });
+    analysisWorker.current = worker;
+    setIsPlaying(false);
     setIsAnalyzing(true);
+    setAnalysisError('');
     setCurrentMoveIndex(-1);
-    try {
-      const report = await analyzeGameMoves(moves, white, black);
+    const finish = (report: GameAnalysisReport | null) => {
+      worker.terminate();
+      if (analysisWorker.current !== worker) return;
       setAnalysisReport(report);
-      setCurrentMoveIndex(0);
-    } catch (err) {
-      console.error('Analysis error:', err);
-    } finally {
+      if (report) setCurrentMoveIndex(0);
+      else setAnalysisError('Không thể phân tích. Hãy kiểm tra biên bản và thế cờ ban đầu.');
       setIsAnalyzing(false);
-    }
+    };
+    worker.onmessage = event => finish(event.data);
+    worker.onerror = () => finish(null);
+    worker.postMessage({ moves, white, black });
   };
+  useEffect(() => () => analysisWorker.current?.terminate(), []);
 
   useEffect(() => {
     if (initialMoves && initialMoves.length > 0) {
@@ -278,11 +287,11 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
               <h1 className="text-xl font-bold text-stone-100 flex items-center gap-2">
                 Phân Tích Ván Cờ & Độ Chính Xác
                 <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 font-semibold">
-                  Động cơ Stockfish Deep Eval
+                  Đánh giá OpenChess
                 </span>
               </h1>
               <p className="text-xs text-stone-400 mt-0.5">
-                Chấm điểm % độ chính xác, phân loại nước đi và đề xuất biến thể tối ưu
+                So sánh các nước hợp lệ ở độ sâu một lượt. Điểm số chỉ mang tính tham khảo.
               </p>
             </div>
           </div>
@@ -310,14 +319,15 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
         </div>
       </div>
 
+      {analysisError && <p role="alert" className="text-red-300">{analysisError}</p>}
       {isAnalyzing ? (
         <div className="py-20 flex flex-col items-center justify-center space-y-4">
           <div className="w-12 h-12 border-4 border-amber-500/30 border-t-amber-500 rounded-full animate-spin" />
           <p className="text-sm font-semibold text-stone-200">
-            Đang phân tích từng thế cờ với độ sâu Minimax...
+            Đang so sánh các nước đi hợp lệ…
           </p>
           <p className="text-xs text-stone-500">
-            Đánh giá tổn thất centipawn & tính toán độ chính xác ván đấu
+            Ước tính độ chính xác theo từng nước đi, chưa xét đòn đáp trả.
           </p>
         </div>
       ) : (
@@ -334,7 +344,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                 <div className="flex items-center gap-2 font-mono">
                   <span className="text-stone-400">Độ chính xác:</span>
                   <span className="px-2 py-0.5 rounded bg-stone-800 text-amber-400 font-bold border border-stone-700">
-                    {analysisReport.blackAccuracy}%
+                    {analysisReport.moves.length < 2 ? '—' : analysisReport.blackAccuracy + '%'}
                   </span>
                 </div>
               )}
@@ -536,7 +546,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                 </p>
                 {currentMoveData.bestAlternative && (
                   <div className="text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 p-2 rounded-lg font-mono">
-                    💡 Đề xuất tối ưu hơn: <strong>{currentMoveData.bestAlternative}</strong>
+                    💡 Gợi ý: <strong>{currentMoveData.bestAlternative}</strong>
                   </div>
                 )}
               </div>
@@ -656,13 +666,13 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                     Lấy Từ Lịch Sử Ván Đấu Của Bạn
                   </h3>
                   <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                    {matchHistory.map((m) => (
+                    {matchHistory.filter(m => m.pgn && m.movesCount > 0).map((m) => (
                       <div
                         key={m.id}
                         onClick={() => {
-                          // Parse sample moves or analyze
-                          const sampleMoves = SAMPLE_GAMES[1].moves;
-                          runAnalysis(sampleMoves, m.myColor === 'w' ? 'Bạn' : m.opponentName, m.myColor === 'b' ? 'Bạn' : m.opponentName);
+                          const savedMoves = readMoves(m.pgn);
+                          if (!savedMoves.length) return alert('Không đọc được biên bản.');
+                          runAnalysis(savedMoves, m.myColor === 'w' ? 'Bạn' : m.opponentName, m.myColor === 'b' ? 'Bạn' : m.opponentName);
                           setActiveTab('moves');
                         }}
                         className="p-2 bg-stone-950 hover:bg-stone-800 rounded-lg border border-stone-800 cursor-pointer flex items-center justify-between text-xs transition"

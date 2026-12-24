@@ -305,7 +305,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
 
                 {/* Inspect & Copy Buttons */}
                 <div className="flex items-center gap-1.5">
-                  {onAnalyzeMatch && (
+                  {onAnalyzeMatch && item.pgn && item.movesCount > 0 && (
                     <button
                       onClick={() => onAnalyzeMatch(item)}
                       className="p-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg text-xs transition cursor-pointer flex items-center gap-1"
@@ -396,6 +396,15 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                   {inspectMatch.timeControl} • {inspectMatch.movesCount} nước
                 </span>
               </div>
+              {inspectMatch.pgn && (
+                <a
+                  download={inspectMatch.id + '.pgn'}
+                  href={'data:application/x-chess-pgn;charset=utf-8,' + encodeURIComponent(inspectMatch.pgn)}
+                  className="py-2 text-center text-amber-400 hover:underline"
+                >
+                  Tải biên bản PGN
+                </a>
+              )}
               {inspectMatch.finalFen && (
                 <div className="mt-1 pt-1 border-t border-stone-800 text-[11px] font-mono text-stone-500 truncate">
                   FEN: {inspectMatch.finalFen}

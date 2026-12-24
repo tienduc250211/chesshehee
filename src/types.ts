@@ -58,33 +58,34 @@ export interface MoveRecord {
   timeSpentMs?: number;
 }
 
+export interface OnlinePlayer {
+  username: string;
+  rating: number;
+}
+
 export interface OnlineGameSession {
-  id: string;
   roomId: string;
-  whitePlayer: {
-    id: string;
-    username: string;
-    rating: number;
-    connected: boolean;
-  };
-  blackPlayer?: {
-    id: string;
-    username: string;
-    rating: number;
-    connected: boolean;
-  };
+  revision: number;
+  whitePlayer: OnlinePlayer;
+  blackPlayer?: OnlinePlayer;
   timeControl: TimeControlKey;
   whiteTimeMs: number;
   blackTimeMs: number;
   turn: PieceColor;
-  fen: string;
-  moves: MoveRecord[];
-  status: 'waiting' | 'in_progress' | 'checkmate' | 'stalemate' | 'draw' | 'resigned' | 'timeout';
-  winner?: PieceColor | 'draw';
-  endReason?: string;
+  lastMoveTime: number;
+  moves: string[];
+  status: 'waiting' | 'in_progress' | 'completed';
   drawOfferedBy?: PieceColor;
-  spectatorCount: number;
-  createdAt: number;
+  chatMessages: { sender: string; text: string; time: number }[];
+  gameOverResult?: {
+    winner: PieceColor | 'draw';
+    reason: string;
+    eloChanges: { white: number; black: number };
+  };
+}
+
+export interface RoomView extends OnlineGameSession {
+  yourColor: PieceColor | null;
 }
 
 export interface TacticalPuzzle {
@@ -243,28 +244,3 @@ export interface FriendRequest {
   timestamp: number;
   status: 'pending' | 'accepted' | 'declined';
 }
-
-// WebSocket Message Signatures
-export type ClientWsMessage =
-  | { type: 'join_pool'; timeControl: TimeControlKey; user: { id: string; username: string; rating: number } }
-  | { type: 'leave_pool' }
-  | { type: 'create_room'; timeControl: TimeControlKey; user: { id: string; username: string; rating: number }; preferredColor?: 'w' | 'b' | 'random' }
-  | { type: 'join_room'; roomId: string; user: { id: string; username: string; rating: number } }
-  | { type: 'make_move'; roomId: string; from: string; to: string; promotion?: string }
-  | { type: 'resign'; roomId: string }
-  | { type: 'offer_draw'; roomId: string }
-  | { type: 'accept_draw'; roomId: string }
-  | { type: 'chat_message'; roomId: string; text: string }
-  | { type: 'rematch_request'; roomId: string };
-
-export type ServerWsMessage =
-  | { type: 'pool_waiting'; queueCount: number }
-  | { type: 'room_created'; roomId: string; shareUrl: string; timeControl: TimeControlKey }
-  | { type: 'game_start'; game: OnlineGameSession; yourColor: PieceColor }
-  | { type: 'move_made'; move: MoveRecord; fen: string; whiteTimeMs: number; blackTimeMs: number; turn: PieceColor }
-  | { type: 'clock_tick'; whiteTimeMs: number; blackTimeMs: number }
-  | { type: 'draw_offered'; byColor: PieceColor }
-  | { type: 'game_over'; winner?: PieceColor | 'draw'; reason: string; status: OnlineGameSession['status']; eloChanges?: { white: number; black: number } }
-  | { type: 'chat_broadcast'; sender: string; text: string; timestamp: number }
-  | { type: 'player_status'; color: PieceColor; connected: boolean }
-  | { type: 'error'; message: string };

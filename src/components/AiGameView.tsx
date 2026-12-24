@@ -1,10 +1,11 @@
+import { replay } from '../utils/replay';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Chess, Square } from 'chess.js';
 import { PieceColor, PieceType } from '../types';
 import { ChessBoard } from './ChessBoard';
 import { MoveHistory } from './MoveHistory';
 import { ChessClock } from './ChessClock';
-import { getAiBestMove, AiLevel } from '../utils/chessEngine';
+import type { AiMoveResult, AiLevel } from '../utils/chessEngine';
 import { soundFx } from '../utils/soundEffects';
 import { recordMatch } from '../utils/historyStorage';
 import {
@@ -81,13 +82,14 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
       recordMatch({
         gameMode: 'ai',
         timeControl: timeControl === 'infinite' ? 'Không giới hạn' : `${timeControl} Blitz`,
-        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `Stockfish Cấp ${aiLevel}`,
+        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`,
         opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
         myColor: playerColor,
         result: isWin ? 'win' : 'loss',
         reason,
         eloChange: isWin ? +12 : -8,
         movesCount: Math.ceil(g.history().length / 2),
+        pgn: g.pgn(),
         finalFen: g.fen(),
       });
 
@@ -96,7 +98,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
         subtitle: isWin
           ? isBossMode
             ? 'Bạn đã xuất sắc đánh bại Siêu Đại Kiện Tướng Tiến Đức VIP Pro (2950 Elo)!'
-            : `Bạn đã đánh bại Stockfish AI Cấp độ ${aiLevel}!`
+            : `Bạn đã đánh bại OpenChess AI Cấp độ ${aiLevel}!`
           : isBossMode
           ? 'Tiến Đức VIP Pro đã tung đòn chiếu hết tuyệt đỉnh!'
           : 'Máy tính đã chiếu hết thành công.',
@@ -112,13 +114,14 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
       recordMatch({
         gameMode: 'ai',
         timeControl: timeControl === 'infinite' ? 'Không giới hạn' : `${timeControl} Blitz`,
-        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `Stockfish Cấp ${aiLevel}`,
+        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`,
         opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
         myColor: playerColor,
         result: 'draw',
         reason,
         eloChange: 0,
         movesCount: Math.ceil(g.history().length / 2),
+        pgn: g.pgn(),
         finalFen: g.fen(),
       });
 
@@ -130,49 +133,36 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     }
   }, [aiLevel, isBossMode, playerColor, timeControl]);
 
-  // AI Turn Trigger
-  const triggerAiTurn = useCallback(async (currentGame: Chess) => {
-    if (currentGame.isGameOver()) return;
-    if (currentGame.turn() !== playerColor) {
-      setIsAiThinking(true);
-      // Boss level plays at level 5 with deeper evaluation
-      const effectiveLevel = isBossMode ? 5 : aiLevel;
-      const aiResult = await getAiBestMove(currentGame.fen(), effectiveLevel);
+  // Changing positions or starting another game cancels the old search.
+  useEffect(() => {
+    if (gameOverInfo || game.isGameOver() || game.turn() === playerColor) {
       setIsAiThinking(false);
-
-      if (aiResult) {
-        try {
-          const move = currentGame.move({
-            from: aiResult.from,
-            to: aiResult.to,
-            promotion: (aiResult.promotion as PieceType) || 'q',
-          });
-          if (move) {
-            soundFx.playMoveSound();
-            setLastMove({ from: move.from, to: move.to });
-            setEvalScore(aiResult.evalScore);
-
-            // Add increment to AI
-            const { incrementSeconds } = getTimeControlConfig(timeControl);
-            if (timeControl !== 'infinite' && incrementSeconds > 0) {
-              if (playerColor === 'w') {
-                setBlackTimeMs((t) => t + incrementSeconds * 1000);
-              } else {
-                setWhiteTimeMs((t) => t + incrementSeconds * 1000);
-              }
-            }
-
-            const updated = new Chess(currentGame.fen());
-            setGame(updated);
-            checkGameOver(updated);
-            lastTickRef.current = Date.now();
-          }
-        } catch (e) {
-          console.error('AI Move error:', e);
-        }
-      }
+      return;
     }
-  }, [playerColor, aiLevel, isBossMode, timeControl, getTimeControlConfig, checkGameOver]);
+    setIsAiThinking(true);
+    const worker = new Worker(new URL('../workers/opponent.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<AiMoveResult | null>) => {
+      setIsAiThinking(false);
+      if (!data) return;
+      const updated = replay(game.history());
+      const move = updated.move(data);
+      soundFx.playMoveSound();
+      setLastMove({ from: move.from, to: move.to });
+      setEvalScore(data.evalScore);
+      const { incrementSeconds } = getTimeControlConfig(timeControl);
+      const addTime = playerColor === 'w' ? setBlackTimeMs : setWhiteTimeMs;
+      addTime(t => t + incrementSeconds * 1000);
+      setGame(updated);
+      checkGameOver(updated);
+      lastTickRef.current = Date.now();
+    };
+    worker.onerror = () => {
+      setIsAiThinking(false);
+      setGameOverInfo({ title: 'Không tải được máy chơi cờ', subtitle: 'Hãy thử mở ván mới.', isWin: false });
+    };
+    worker.postMessage({ fen: game.fen(), level: isBossMode ? 5 : aiLevel });
+    return () => worker.terminate();
+  }, [game, gameOverInfo, playerColor, aiLevel, isBossMode, timeControl, getTimeControlConfig, checkGameOver]);
 
   // Handle Player Move
   const handlePlayerMove = (from: Square, to: Square, promotion?: PieceType): boolean => {
@@ -181,7 +171,8 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     }
 
     try {
-      const move = game.move({
+      const updatedGame = replay(game.history());
+      const move = updatedGame.move({
         from,
         to,
         promotion: promotion || 'q',
@@ -202,15 +193,10 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
           }
         }
 
-        const updatedGame = new Chess(game.fen());
         setGame(updatedGame);
         checkGameOver(updatedGame);
         lastTickRef.current = Date.now();
 
-        // Schedule AI move
-        if (!updatedGame.isGameOver()) {
-          setTimeout(() => triggerAiTurn(updatedGame), 150);
-        }
         return true;
       }
     } catch {
@@ -242,13 +228,14 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
             recordMatch({
               gameMode: 'ai',
               timeControl: `${timeControl} Blitz`,
-              opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `Stockfish Cấp ${aiLevel}`,
+              opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`,
               opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
               myColor: playerColor,
               result: isWin ? 'win' : 'loss',
               reason: isWin ? 'Đối thủ đã hết thời gian trước (Timeout)' : 'Bạn đã để hết thời gian (Timeout)',
               eloChange: isWin ? +12 : -8,
               movesCount: Math.ceil(game.history().length / 2),
+              pgn: game.pgn(),
               finalFen: game.fen(),
             });
             setGameOverInfo({
@@ -275,13 +262,14 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
             recordMatch({
               gameMode: 'ai',
               timeControl: `${timeControl} Blitz`,
-              opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `Stockfish Cấp ${aiLevel}`,
+              opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`,
               opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
               myColor: playerColor,
               result: isWin ? 'win' : 'loss',
               reason: isWin ? 'Đối thủ đã hết thời gian trước (Timeout)' : 'Bạn đã để hết thời gian (Timeout)',
               eloChange: isWin ? +12 : -8,
               movesCount: Math.ceil(game.history().length / 2),
+              pgn: game.pgn(),
               finalFen: game.fen(),
             });
             setGameOverInfo({
@@ -322,15 +310,12 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     if (color === 'b') {
       setGameStarted(true);
       lastTickRef.current = Date.now();
-      setTimeout(() => triggerAiTurn(newG), 250);
     }
   };
 
   const handleUndo = () => {
     if (isAiThinking || game.history().length < 2) return;
-    game.undo(); // Undo AI
-    game.undo(); // Undo Player
-    const updated = new Chess(game.fen());
+    const updated = replay(game.history().slice(0, -2));
     setGame(updated);
     const history = updated.history({ verbose: true });
     setLastMove(history.length > 0 ? { from: history[history.length - 1].from, to: history[history.length - 1].to } : null);
@@ -345,7 +330,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     { level: 5 as AiLevel, name: 'Cấp 5 - Kiện tướng', elo: 2300, desc: 'Trừng phạt sai lầm tối đa' },
   ];
 
-  const opponentName = isBossMode ? 'Tiến Đức VIP Pro (GM)' : `Stockfish Cấp ${aiLevel}`;
+  const opponentName = isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`;
   const opponentElo = isBossMode ? 2950 : levelConfigs[aiLevel - 1].elo;
   const opponentColor: PieceColor = playerColor === 'w' ? 'b' : 'w';
 

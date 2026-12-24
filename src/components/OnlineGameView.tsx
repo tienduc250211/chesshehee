@@ -1,13 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Chess, Square } from 'chess.js';
-import {
-  PieceColor,
-  PieceType,
-  TimeControlKey,
-  OnlineGameSession,
-  ClientWsMessage,
-  ServerWsMessage,
-} from '../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import type { Square } from 'chess.js';
+import type { PieceType, TimeControlKey, PlayerProfile } from '../types';
+import { replay } from '../utils/replay';
+import { useOnline } from '../hooks/useOnline';
 import { TIME_CONTROLS } from '../data/chessData';
 import { ChessBoard } from './ChessBoard';
 import { ChessClock } from './ChessClock';
@@ -29,625 +24,84 @@ import {
 } from 'lucide-react';
 
 interface OnlineGameViewProps {
-  userId: string;
   username: string;
-  userElo: number;
-  onEloUpdate?: (category: string, newRating: number) => void;
+  ratings: PlayerProfile['ratings'];
+  onEloUpdate?: (category: string, newRating: number, stat: 'wins' | 'losses' | 'draws') => void;
 }
 
 export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
-  userId,
   username,
-  userElo,
+  ratings,
   onEloUpdate,
 }) => {
-  const [ws, setWs] = useState<WebSocket | null>(null);
-  const [isConnected, setIsConnected] = useState(false);
-  const [connectionType, setConnectionType] = useState<'ws' | 'http' | 'checking'>('checking');
-  const [pingMs, setPingMs] = useState<number>(0);
-  const [isChecking, setIsChecking] = useState(false);
-
-  const [activeSession, setActiveSession] = useState<OnlineGameSession | null>(null);
-  const [myColor, setMyColor] = useState<PieceColor>('w');
-  const [game, setGame] = useState(() => new Chess());
-  const [whiteTimeMs, setWhiteTimeMs] = useState(180000);
-  const [blackTimeMs, setBlackTimeMs] = useState(180000);
-  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
-
-  // Matchmaking & Room Creation State
-  const [isSearchingPool, setIsSearchingPool] = useState(false);
+  const {
+    room, clear, command, error, isSearchingPool, connectionType, pingMs,
+    isConnected, isChecking, checkConnection, whiteTimeMs, blackTimeMs,
+  } = useOnline();
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControlKey>('3+0');
-  const [createdRoomCode, setCreatedRoomCode] = useState<string | null>(null);
-  const [inputRoomCode, setInputRoomCode] = useState('');
+  const [inputRoomCode, setInputRoomCode] = useState(() =>
+    new URLSearchParams(location.search).get('room')?.toUpperCase().slice(0, 6) || '');
   const [chatInput, setChatInput] = useState('');
-  const [chatMessages, setChatMessages] = useState<{ sender: string; text: string; time: number }[]>([]);
-  const [drawOfferedByOpponent, setDrawOfferedByOpponent] = useState(false);
-  const [gameOverResult, setGameOverResult] = useState<{
-    title: string;
-    reason: string;
-    eloChanges?: { white: number; black: number };
-  } | null>(null);
+  const createdRoomCode = room?.status === 'waiting' ? room.roomId : null;
+  const activeSession = createdRoomCode ? null : room;
+  const myColor = room?.yourColor || 'w';
+  const spectator = room?.yourColor === null;
+  const game = useMemo(() => replay(room?.moves || []), [room?.roomId, room?.moves.length]);
+  const lastMove = useMemo(() => game.history({ verbose: true }).at(-1) || null, [game]);
+  const chatMessages = room?.chatMessages || [];
+  const result = room?.gameOverResult;
+  const gameOverResult = result && {
+    ...result,
+    title: result.winner === 'draw' ? 'Hòa cờ' : result.winner === 'w' ? 'Trắng thắng!' : 'Đen thắng!',
+  };
+  const drawOfferedByOpponent = !spectator && room?.drawOfferedBy && room.drawOfferedBy !== myColor;
 
-  const gameRef = useRef(game);
-  gameRef.current = game;
-  const sessionRef = useRef(activeSession);
-  sessionRef.current = activeSession;
-  const myColorRef = useRef(myColor);
-  myColorRef.current = myColor;
-
-  // Unified Game Over Handler
-  const handleGameOverResult = (result: {
-    winner: 'w' | 'b' | 'draw';
-    reason: string;
-    eloChanges?: { white: number; black: number };
-  }) => {
-    if (gameOverResult) return;
-    const currentSession = sessionRef.current;
-    const currentColor = myColorRef.current;
-    const isWin = result.winner === currentColor;
-    const isDraw = result.winner === 'draw';
-    const eloDiff = result.eloChanges
-      ? currentColor === 'w'
-        ? result.eloChanges.white
-        : result.eloChanges.black
-      : 0;
-    const opponent = currentSession
-      ? currentColor === 'w'
-        ? currentSession.blackPlayer
-        : currentSession.whitePlayer
-      : null;
-
+  useEffect(() => {
+    if (!result || spectator || !room) return;
+    const marker = room.roomId + ':' + room.lastMoveTime;
+    if (sessionStorage.getItem('openchess.recorded') === marker) return;
+    sessionStorage.setItem('openchess.recorded', marker);
+    const me = myColor === 'w' ? room.whitePlayer : room.blackPlayer!;
+    const opponent = myColor === 'w' ? room.blackPlayer! : room.whitePlayer;
+    const change = myColor === 'w' ? result.eloChanges.white : result.eloChanges.black;
+    game.setHeader('White', room.whitePlayer.username);
+    game.setHeader('Black', room.blackPlayer!.username);
+    game.setHeader('Event', 'OpenChess ' + room.timeControl);
+    game.setHeader('Result', result.winner === 'draw' ? '1/2-1/2' : result.winner === 'w' ? '1-0' : '0-1');
     recordMatch({
-      gameMode: 'online',
-      timeControl: currentSession ? `${currentSession.timeControl} Online` : '3+0 Blitz',
-      opponentName: opponent ? opponent.username : 'Kỳ thủ đối phương',
-      opponentElo: opponent ? opponent.rating : 1500,
-      myColor: currentColor,
-      result: isDraw ? 'draw' : isWin ? 'win' : 'loss',
-      reason: result.reason,
-      eloChange: eloDiff,
-      movesCount: Math.ceil(gameRef.current.history().length / 2),
-      finalFen: gameRef.current.fen(),
+      gameMode: 'online', timeControl: room.timeControl + ' Online',
+      opponentName: opponent.username, opponentElo: opponent.rating, myColor,
+      result: result.winner === 'draw' ? 'draw' : result.winner === myColor ? 'win' : 'loss',
+      reason: result.reason, eloChange: change, movesCount: Math.ceil(room.moves.length / 2),
+      finalFen: game.fen(), pgn: game.pgn(),
     });
+    const category = TIME_CONTROLS.find(tc => tc.key === room.timeControl)!.category.toLowerCase();
+    onEloUpdate?.(category, me.rating + change, result.winner === 'draw' ? 'draws' : result.winner === myColor ? 'wins' : 'losses');
+  }, [result, room, spectator, myColor, game, onEloUpdate]);
 
-    setGameOverResult({
-      title:
-        result.winner === 'draw'
-          ? 'Trận đấu kết thúc Hòa'
-          : `Bên ${result.winner === 'w' ? 'Trắng' : 'Đen'} thắng!`,
-      reason: result.reason,
-      eloChanges: result.eloChanges,
-    });
-    if (result.eloChanges && onEloUpdate) {
-      const change = currentColor === 'w' ? result.eloChanges.white : result.eloChanges.black;
-      onEloUpdate('blitz', userElo + change);
-    }
+  const user = { username };
+  const roomAction = (name: string, data = {}) => command('rooms/' + room?.roomId + '/' + name, data);
+  const handleJoinPool = (timeControl: TimeControlKey) => {
+    setSelectedTimeControl(timeControl);
+    command('matchmaking/join', { user, ratings, timeControl });
   };
-
-  // Connection check (both HTTP ping and WebSocket readiness)
-  const checkConnection = async () => {
-    setIsChecking(true);
-    const start = performance.now();
-    try {
-      const res = await fetch('/api/health');
-      if (res.ok) {
-        const latency = Math.round(performance.now() - start);
-        setPingMs(latency);
-        setIsConnected(true);
-        if (!ws || ws.readyState !== WebSocket.OPEN) {
-          setConnectionType('http');
-        }
-      } else {
-        if (!ws || ws.readyState !== WebSocket.OPEN) {
-          setIsConnected(false);
-        }
-      }
-    } catch {
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
-        setIsConnected(false);
-      }
-    } finally {
-      setIsChecking(false);
-    }
+  const handleCancelPool = () => command('matchmaking/leave');
+  const handleCreateRoom = (timeControl: TimeControlKey) => command('rooms/create', { user, ratings, timeControl });
+  const handleJoinByCode = () => command('rooms/join', { user, ratings, roomId: inputRoomCode.trim() });
+  const handlePlayerMove = (from: Square, to: Square, promotion?: PieceType) => {
+    if (spectator || result || game.turn() !== myColor ||
+        !game.moves({ square: from, verbose: true }).some(m => m.to === to)) return false;
+    roomAction('move', { from, to, promotion });
+    return true;
   };
-
-  // Connect WebSocket with resilient fallback
-  useEffect(() => {
-    checkConnection();
-
-    let socket: WebSocket | null = null;
-    let isCleanedUp = false;
-
-    const connectWs = () => {
-      if (isCleanedUp) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws`;
-
-      try {
-        socket = new WebSocket(wsUrl);
-        setWs(socket);
-
-        socket.onopen = () => {
-          if (isCleanedUp) return;
-          setIsConnected(true);
-          setConnectionType('ws');
-        };
-
-        socket.onclose = () => {
-          if (isCleanedUp) return;
-          // Fall back to HTTP
-          setConnectionType('http');
-          checkConnection();
-        };
-
-        socket.onerror = () => {
-          if (isCleanedUp) return;
-          setConnectionType('http');
-          checkConnection();
-        };
-
-        socket.onmessage = (event) => {
-          try {
-            const msg: ServerWsMessage = JSON.parse(event.data);
-            handleServerMessage(msg);
-          } catch (e) {
-            console.error('Failed to parse WS message:', e);
-          }
-        };
-      } catch {
-        setConnectionType('http');
-        checkConnection();
-      }
-    };
-
-    connectWs();
-
-    // Auto-ping every 10s to keep connection status fresh
-    const pingTimer = setInterval(checkConnection, 10000);
-
-    return () => {
-      isCleanedUp = true;
-      clearInterval(pingTimer);
-      if (socket) socket.close();
-    };
-  }, []);
-
-  // Handle incoming server messages (via WebSocket)
-  const handleServerMessage = (msg: ServerWsMessage) => {
-    switch (msg.type) {
-      case 'room_created':
-        setCreatedRoomCode(msg.roomId);
-        break;
-
-      case 'game_start':
-        setIsSearchingPool(false);
-        setCreatedRoomCode(null);
-        setActiveSession(msg.game);
-        setMyColor(msg.yourColor);
-        setWhiteTimeMs(msg.game.whiteTimeMs);
-        setBlackTimeMs(msg.game.blackTimeMs);
-        setGame(new Chess(msg.game.fen));
-        setLastMove(null);
-        setGameOverResult(null);
-        setChatMessages([]);
-        break;
-
-      case 'move_made':
-        setGame(new Chess(msg.fen));
-        setWhiteTimeMs(msg.whiteTimeMs);
-        setBlackTimeMs(msg.blackTimeMs);
-        setLastMove({ from: msg.move.from, to: msg.move.to });
-        break;
-
-      case 'clock_tick':
-        setWhiteTimeMs(msg.whiteTimeMs);
-        setBlackTimeMs(msg.blackTimeMs);
-        break;
-
-      case 'draw_offered':
-        setDrawOfferedByOpponent(true);
-        break;
-
-      case 'game_over':
-        handleGameOverResult({
-          winner: msg.winner,
-          reason: msg.reason,
-          eloChanges: msg.eloChanges,
-        });
-        break;
-
-      case 'chat_broadcast':
-        setChatMessages((prev) => [
-          ...prev,
-          { sender: msg.sender, text: msg.text, time: msg.timestamp },
-        ]);
-        break;
-
-      case 'error':
-        alert(`Thông báo: ${msg.message}`);
-        setIsSearchingPool(false);
-        break;
-
-      default:
-        break;
-    }
+  const handleResign = () => {
+    if (confirm('Bạn có chắc chắn muốn đầu hàng?')) roomAction('resign');
   };
-
-  // Fast Polling when waiting in a created room (detect opponent join)
-  useEffect(() => {
-    if (!createdRoomCode) return;
-    const interval = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/rooms/${createdRoomCode}/sync`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.status === 'in_progress' && data.blackPlayer) {
-            // Opponent joined!
-            setCreatedRoomCode(null);
-            setActiveSession({
-              id: data.id,
-              roomId: data.id,
-              whitePlayer: data.whitePlayer,
-              blackPlayer: data.blackPlayer,
-              timeControl: data.timeControl,
-              whiteTimeMs: data.whiteTimeMs,
-              blackTimeMs: data.blackTimeMs,
-              turn: data.turn,
-              fen: data.fen,
-              status: 'in_progress',
-              moves: data.moves,
-              spectatorCount: data.spectatorCount || 0,
-              createdAt: data.createdAt || Date.now(),
-            });
-            setMyColor('w');
-
-            setWhiteTimeMs(data.whiteTimeMs);
-            setBlackTimeMs(data.blackTimeMs);
-            setGame(new Chess(data.fen));
-            setGameOverResult(null);
-            setChatMessages([]);
-          }
-        }
-      } catch (err) {
-        console.error('Room sync check error:', err);
-      }
-    }, 1200);
-
-    return () => clearInterval(interval);
-  }, [createdRoomCode]);
-
-  // Fast Polling when searching pool in HTTP mode
-  useEffect(() => {
-    if (!isSearchingPool) return;
-    const interval = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/matchmaking/poll?userId=${encodeURIComponent(userId)}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.matched && data.game) {
-            setIsSearchingPool(false);
-            setActiveSession(data.game);
-            setMyColor(data.yourColor);
-            setWhiteTimeMs(data.game.whiteTimeMs);
-            setBlackTimeMs(data.game.blackTimeMs);
-            setGame(new Chess(data.game.fen));
-            setLastMove(null);
-            setGameOverResult(null);
-            setChatMessages([]);
-          }
-        }
-      } catch (err) {
-        console.error('Matchmaking poll error:', err);
-      }
-    }, 1200);
-
-    return () => clearInterval(interval);
-  }, [isSearchingPool, userId]);
-
-  // Fast Polling during active match for guaranteed state synchronization
-  useEffect(() => {
-    if (!activeSession || activeSession.status !== 'in_progress' || gameOverResult) return;
-
-
-    const interval = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/rooms/${activeSession.roomId}/sync`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.whiteTimeMs !== undefined) setWhiteTimeMs(data.whiteTimeMs);
-          if (data.blackTimeMs !== undefined) setBlackTimeMs(data.blackTimeMs);
-
-          // Update board if remote move was made
-          if (data.fen && data.fen !== gameRef.current.fen()) {
-            setGame(new Chess(data.fen));
-            if (data.lastMove) {
-              setLastMove({ from: data.lastMove.from, to: data.lastMove.to });
-            }
-          }
-
-          // Check if draw was offered to me
-          if (data.drawOfferedBy && data.drawOfferedBy !== myColorRef.current) {
-            setDrawOfferedByOpponent(true);
-          }
-
-          // Check if game over occurred
-          if (data.gameOverResult && !gameOverResult) {
-            handleGameOverResult(data.gameOverResult);
-          }
-
-          // Sync chat messages
-          if (data.chatMessages && Array.isArray(data.chatMessages)) {
-            setChatMessages((prev) => {
-              if (data.chatMessages.length > prev.length) {
-                return data.chatMessages.map((m: { sender: string; text: string; timestamp: number }) => ({
-                  sender: m.sender,
-                  text: m.text,
-                  time: m.timestamp,
-                }));
-              }
-              return prev;
-            });
-          }
-        }
-      } catch (err) {
-        console.error('Active match sync error:', err);
-      }
-    }, 1200);
-
-    return () => clearInterval(interval);
-  }, [activeSession?.roomId, gameOverResult]);
-
-  // Unified Action Handlers (WebSocket with HTTP fallback)
-  const handleJoinPool = async (tc: TimeControlKey) => {
-    setSelectedTimeControl(tc);
-    setIsSearchingPool(true);
-
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({
-        type: 'join_pool',
-        timeControl: tc,
-        user: { id: userId, username, rating: userElo },
-      }));
-    } else {
-      try {
-        await fetch('/api/matchmaking/join', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            timeControl: tc,
-            user: { id: userId, username, rating: userElo },
-          }),
-        });
-      } catch (err) {
-        console.error('Error joining matchmaking via HTTP:', err);
-      }
-    }
-  };
-
-  const handleCancelPool = async () => {
-    setIsSearchingPool(false);
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'leave_pool' }));
-    }
-    try {
-      await fetch('/api/matchmaking/leave', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      });
-    } catch (err) {
-      console.error('Error leaving pool:', err);
-    }
-  };
-
-  const handleCreateRoom = async (tc: TimeControlKey) => {
-    setSelectedTimeControl(tc);
-
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({
-        type: 'create_room',
-        timeControl: tc,
-        user: { id: userId, username, rating: userElo },
-      }));
-    } else {
-      try {
-        const res = await fetch('/api/rooms/create', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            timeControl: tc,
-            user: { id: userId, username, rating: userElo },
-          }),
-        });
-        const data = await res.json();
-        if (data.roomId) {
-          setCreatedRoomCode(data.roomId);
-        } else {
-          alert('Không thể tạo phòng lúc này. Vui lòng thử lại.');
-        }
-      } catch (err) {
-        console.error('Error creating room via HTTP:', err);
-        alert('Lỗi kết nối khi tạo phòng.');
-      }
-    }
-  };
-
-  const handleJoinByCode = async () => {
-    const code = inputRoomCode.trim().toUpperCase();
-    if (!code) return;
-
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({
-        type: 'join_room',
-        roomId: code,
-        user: { id: userId, username, rating: userElo },
-      }));
-    } else {
-      try {
-        const res = await fetch('/api/rooms/join', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            roomId: code,
-            user: { id: userId, username, rating: userElo },
-          }),
-        });
-        const data = await res.json();
-        if (data.game) {
-          handleServerMessage(data);
-        } else if (data.error) {
-          alert(data.error);
-        }
-      } catch (err) {
-        console.error('Error joining room via HTTP:', err);
-        alert('Lỗi kết nối khi vào phòng.');
-      }
-    }
-  };
-
-  const handlePlayerMove = (from: Square, to: Square, promotion?: PieceType): boolean => {
-    if (!activeSession || game.turn() !== myColor) return false;
-
-    try {
-      const testGame = new Chess(game.fen());
-      const move = testGame.move({ from, to, promotion: promotion || 'q' });
-      if (!move) return false;
-
-      // Optimistic update
-      setGame(testGame);
-      setLastMove({ from, to });
-
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          type: 'make_move',
-          roomId: activeSession.roomId,
-          from,
-          to,
-          promotion: promotion || 'q',
-        }));
-      } else {
-        fetch(`/api/rooms/${activeSession.roomId}/move`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            from,
-            to,
-            promotion: promotion || 'q',
-            userId,
-          }),
-        })
-          .then((res) => res.json())
-          .then((data) => {
-            if (data?.success) {
-              if (data.whiteTimeMs !== undefined) setWhiteTimeMs(data.whiteTimeMs);
-              if (data.blackTimeMs !== undefined) setBlackTimeMs(data.blackTimeMs);
-              if (data.gameOverResult) {
-                handleGameOverResult(data.gameOverResult);
-              }
-            }
-          })
-          .catch((err) => {
-            console.error('Move error via HTTP fallback:', err);
-          });
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-
-  const handleResign = async () => {
-    if (!activeSession || !confirm('Bạn có chắc chắn muốn đầu hàng (Resign) ván này?')) return;
-
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'resign', roomId: activeSession.roomId }));
-    } else {
-      try {
-        const res = await fetch(`/api/rooms/${activeSession.roomId}/resign`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId }),
-        });
-        const data = await res.json();
-        if (data.gameOverResult) {
-          handleGameOverResult(data.gameOverResult);
-        }
-      } catch (err) {
-        console.error('Error resigning via HTTP:', err);
-      }
-    }
-  };
-
-  const handleOfferDraw = async () => {
-    if (!activeSession) return;
-
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'offer_draw', roomId: activeSession.roomId }));
-    } else {
-      try {
-        await fetch(`/api/rooms/${activeSession.roomId}/offer-draw`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId }),
-        });
-      } catch (err) {
-        console.error('Error offering draw:', err);
-      }
-    }
-    alert('Đã gửi lời đề nghị hòa đến đối thủ.');
-  };
-
-  const handleAcceptDraw = async () => {
-    if (!activeSession) return;
-
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'accept_draw', roomId: activeSession.roomId }));
-    } else {
-      try {
-        const res = await fetch(`/api/rooms/${activeSession.roomId}/accept-draw`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId }),
-        });
-        const data = await res.json();
-        if (data.gameOverResult) {
-          handleGameOverResult(data.gameOverResult);
-        }
-      } catch (err) {
-        console.error('Error accepting draw:', err);
-      }
-    }
-    setDrawOfferedByOpponent(false);
-  };
-
-  const handleSendChat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim() || !activeSession) return;
-    const text = chatInput.trim();
-    setChatInput('');
-
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({
-        type: 'chat_message',
-        roomId: activeSession.roomId,
-        text,
-      }));
-    } else {
-      try {
-        await fetch(`/api/rooms/${activeSession.roomId}/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sender: username, text }),
-        });
-        setChatMessages((prev) => [
-          ...prev,
-          { sender: username, text, time: Date.now() },
-        ]);
-      } catch (err) {
-        console.error('Error sending chat via HTTP:', err);
-      }
-    }
+  const handleOfferDraw = () => roomAction('offer-draw');
+  const handleAcceptDraw = () => roomAction('accept-draw');
+  const handleSendChat = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (chatInput.trim() && await roomAction('chat', { text: chatInput })) setChatInput('');
   };
 
   const handleCopyInviteLink = () => {
@@ -661,6 +115,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
   if (!activeSession) {
     return (
       <div className="max-w-4xl mx-auto w-full p-4 flex flex-col gap-6">
+        {error && <p role="alert" className="text-red-300">{error}</p>}
         {/* Connection status banner */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-xs shadow-sm">
           <div className="flex items-center gap-2.5">
@@ -671,7 +126,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
             />
             <div className="flex items-center gap-2">
               <span className="text-stone-300 font-mono">
-                Máy chủ chesshehe:{' '}
+                Máy chủ OpenChess:{' '}
                 <strong className={isConnected ? 'text-emerald-400' : 'text-red-400'}>
                   {isConnected
                     ? connectionType === 'ws'
@@ -699,7 +154,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
               <span>{isChecking ? 'Đang kiểm tra...' : 'Làm mới'}</span>
             </button>
             <span className="text-stone-400 font-mono hidden sm:inline">
-              Kỳ thủ: <strong className="text-amber-400">{username}</strong> ({userElo} Elo)
+              Kỳ thủ: <strong className="text-amber-400">{username}</strong> ({ratings.blitz} Elo)
             </span>
           </div>
         </div>
@@ -712,7 +167,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
               Đang tìm kiếm đối thủ xứng tầm...
             </h3>
             <p className="text-xs text-stone-400 max-w-sm">
-              Hệ thống đang ghép cặp người chơi theo mức Elo chênh lệch &le; 100 điểm với thời gian {selectedTimeControl}.
+              Hệ thống đang ghép cặp người chơi cùng thể thức {selectedTimeControl}.
             </p>
             <button
               onClick={handleCancelPool}
@@ -755,7 +210,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
                 Sao chép link mời
               </button>
               <button
-                onClick={() => setCreatedRoomCode(null)}
+                onClick={() => roomAction('cancel')}
                 className="px-4 py-2 bg-stone-800 hover:bg-stone-700 text-stone-300 rounded-lg text-xs transition cursor-pointer"
               >
                 Hủy / Đóng
@@ -769,7 +224,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold uppercase tracking-wider text-stone-300 flex items-center gap-2">
               <Zap className="w-4 h-4 text-amber-400" />
-              Ghép trận ngẫu nhiên (Matchmaking theo Elo)
+              Ghép trận ngẫu nhiên
             </h2>
             <span className="text-xs text-stone-400">Chọn mốc thời gian để bắt đầu</span>
           </div>
@@ -779,7 +234,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
               <button
                 key={tc.key}
                 onClick={() => handleJoinPool(tc.key)}
-                disabled={isSearchingPool}
+                disabled={isSearchingPool || !!createdRoomCode}
                 className="p-4 bg-stone-900 hover:bg-stone-800/80 active:bg-stone-800 border border-stone-800 hover:border-amber-500/50 rounded-xl flex flex-col items-center text-center gap-1.5 transition-all group cursor-pointer"
               >
                 <div className="w-8 h-8 rounded-full bg-stone-800 group-hover:bg-amber-500/20 text-stone-400 group-hover:text-amber-400 flex items-center justify-center transition">
@@ -824,6 +279,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
                 ))}
               </select>
               <button
+                disabled={!!createdRoomCode || isSearchingPool}
                 onClick={() => handleCreateRoom(selectedTimeControl)}
                 className="flex-1 py-2 px-4 bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold rounded-lg text-xs transition cursor-pointer"
               >
@@ -851,6 +307,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
                 className="flex-1 bg-stone-950 border border-stone-700 text-stone-100 placeholder-stone-600 text-xs rounded-lg px-3 py-2 font-mono uppercase outline-hidden focus:border-amber-500"
               />
               <button
+                disabled={!!createdRoomCode || isSearchingPool}
                 onClick={handleJoinByCode}
                 className="py-2 px-4 bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold rounded-lg text-xs transition cursor-pointer"
               >
@@ -869,6 +326,8 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
 
   return (
     <div className="flex flex-col max-w-7xl mx-auto w-full gap-4">
+      {error && <p role="alert" className="text-red-300">{error}</p>}
+      {spectator && <p className="text-amber-300">Đang xem ván đấu</p>}
       {/* Active Game Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-xs">
         <div className="flex items-center gap-2.5">
@@ -894,14 +353,12 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           </span>
           <button
             onClick={() => {
-              if (confirm('Bạn có chắc muốn rời khỏi phòng thi đấu?')) {
-                setActiveSession(null);
-                setGameOverResult(null);
-              }
+              if (spectator || gameOverResult) clear();
+              else handleResign();
             }}
             className="px-3 py-1 bg-stone-800 hover:bg-stone-700 text-stone-300 rounded-lg text-xs transition cursor-pointer font-medium"
           >
-            Rời phòng
+            {spectator || result ? 'Rời phòng' : 'Đầu hàng và rời phòng'}
           </button>
         </div>
       </div>
@@ -913,7 +370,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
         <div className="w-[min(90vw,560px)]">
           <ChessClock
             timeMs={myColor === 'w' ? blackTimeMs : whiteTimeMs}
-            isActive={game.turn() !== myColor && !activeSession.winner}
+            isActive={game.turn() !== myColor && !gameOverResult}
             color={myColor === 'w' ? 'b' : 'w'}
             playerName={opponent?.username || 'Đối thủ'}
             rating={opponent?.rating}
@@ -925,7 +382,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           game={game}
           orientation={myColor}
           onMove={handlePlayerMove}
-          disabled={game.turn() !== myColor || Boolean(gameOverResult)}
+          disabled={spectator || game.turn() !== myColor || Boolean(gameOverResult)}
           lastMove={lastMove}
         />
 
@@ -933,10 +390,10 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
         <div className="w-[min(90vw,560px)]">
           <ChessClock
             timeMs={myColor === 'w' ? whiteTimeMs : blackTimeMs}
-            isActive={game.turn() === myColor && !activeSession.winner}
+            isActive={game.turn() === myColor && !gameOverResult}
             color={myColor}
             playerName={me?.username || username}
-            rating={me?.rating || userElo}
+            rating={me?.rating ?? ratings.blitz}
           />
         </div>
 
@@ -954,7 +411,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
                 Đồng ý hòa
               </button>
               <button
-                onClick={() => setDrawOfferedByOpponent(false)}
+                onClick={() => roomAction('decline-draw')}
                 className="px-3 py-1 bg-stone-800 hover:bg-stone-700 text-stone-300 rounded cursor-pointer"
               >
                 Từ chối
@@ -970,15 +427,15 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
         <div className="bg-stone-900 border border-stone-800 rounded-lg p-3 grid grid-cols-2 gap-2">
           <button
             onClick={handleOfferDraw}
-            disabled={Boolean(gameOverResult)}
+            disabled={spectator || !!room.drawOfferedBy || !!result}
             className="py-2 px-3 bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-stone-300 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <Handshake className="w-3.5 h-3.5" />
-            Xin hòa
+            {room.drawOfferedBy === myColor ? 'Đã xin hòa' : 'Xin hòa'}
           </button>
           <button
             onClick={handleResign}
-            disabled={Boolean(gameOverResult)}
+            disabled={spectator || Boolean(gameOverResult)}
             className="py-2 px-3 bg-red-950 hover:bg-red-900 text-red-300 disabled:opacity-40 border border-red-800/60 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <Flag className="w-3.5 h-3.5" />
@@ -1020,7 +477,8 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           <form onSubmit={handleSendChat} className="p-2 border-t border-stone-800 bg-stone-950/60 flex gap-1.5">
             <input
               type="text"
-              placeholder="Nhập tin nhắn..."
+              disabled={spectator} maxLength={500}
+              placeholder={spectator ? "Chỉ kỳ thủ được trò chuyện" : "Nhập tin nhắn..."}
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               className="flex-1 bg-stone-900 border border-stone-700 text-stone-100 text-xs px-2.5 py-1.5 rounded outline-hidden focus:border-amber-500"
@@ -1072,8 +530,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
             <div className="flex gap-2">
               <button
                 onClick={() => {
-                  setActiveSession(null);
-                  setGameOverResult(null);
+                  clear();
                 }}
                 className="flex-1 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold rounded-lg text-xs transition cursor-pointer"
               >
