@@ -26,7 +26,15 @@ export class Rooms {
 
   constructor(file: string, private send: (id: string, state: RoomView) => void) {
     this.db = new DatabaseSync(file);
-    this.db.exec('CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+    // SQLite can silently open an existing file in read-only mode.
+    // Probe a real write before accepting requests and roll back the probe.
+    try {
+      this.db.exec('CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+      this.db.exec("BEGIN IMMEDIATE; INSERT INTO rooms VALUES ('__write_probe__','{}'); ROLLBACK;");
+    } catch (cause) {
+      this.db.close();
+      throw new Error('Không ghi được dữ liệu phòng. Kiểm tra CHESS_DB và quyền ghi thư mục.', { cause });
+    }
     for (const row of this.db.prepare('SELECT state FROM rooms').all()) {
       const room: Room = JSON.parse(String(row.state));
       const chess = new Chess();
@@ -92,8 +100,8 @@ export class Rooms {
       status: b ? 'in_progress' : 'waiting', moves: [], chatMessages: [],
     };
     if (b) room.seats.b = b.id;
-    this.games.set(roomId, { room, chess: new Chess() });
     this.save(room, now);
+    this.games.set(roomId, { room, chess: new Chess() });
     return room;
   }
 

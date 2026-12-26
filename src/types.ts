@@ -95,7 +95,6 @@ export interface TacticalPuzzle {
   theme: string[];
   fen: string;
   turnToMove: PieceColor;
-  opponentInitialMove: { from: string; to: string; san: string };
   solutionMoves: { from: string; to: string; san: string }[];
   hint: string;
   explanation: string;

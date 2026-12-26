@@ -1,6 +1,11 @@
-# OpenChess
+# chesshehee
 
-Ứng dụng cờ vua tiếng Việt của Tiến Đức. Bạn có thể tạo phòng, ghép trận theo thời gian, đấu với máy, giải bài tập, tra cứu khai cuộc và phân tích biên bản.
+Một bàn cờ nhỏ của Tiến Đức để chơi cùng bạn bè, giải đố và tập khai cuộc.
+
+- Ngồi cạnh nhau thì đi cờ ngay trên bàn ở sảnh. Trên điện thoại, chọn **Hai người chơi chung máy**. Ván này tự lưu trong trình duyệt và tính kết quả từ phía Trắng.
+- Chơi từ xa thì chọn **Rủ bạn**, chọn thời gian rồi gửi mã phòng. Cả hai cần truy cập được cùng máy chủ. Địa chỉ localhost chỉ dùng trên máy đang chạy ứng dụng.
+- Chọn **Ghép trận** để tìm người cùng thể thức. Nếu muốn tập một mình, chọn **Chơi với máy** hoặc **Đố vui**.
+- Vào **Thêm → Khai cuộc** rồi chọn **Tập luyện với máy** để chơi tiếp từ thế cờ đã chọn.
 
 ## Chạy trên máy
 
@@ -24,7 +29,7 @@ npm start
 
 Lệnh lint kiểm tra kiểu TypeScript. Lệnh build tạo giao diện trong `dist/` và máy chủ trong `dist-server/`. Chạy npm start từ thư mục gốc với các gói phụ thuộc đã cài. Cần cả hai thư mục cho đấu online. Chỉ dùng npm run preview để xem giao diện tĩnh.
 
-Có thể sao chép `.env.example` thành `.env`. Biến PORT mặc định là 3000. Biến CHESS_DB mặc định trỏ tới `~/.openchess.sqlite`. Khi triển khai, đặt tệp này trên ổ đĩa bền vững, ngoài thư mục phục vụ web và cấp quyền ghi cho tiến trình Node. Dùng HTTPS, chuyển tiếp WebSocket tại `/ws` và chạy một tiến trình máy chủ. Triển khai đồng thời frontend và backend vì định dạng đồng bộ đã thay đổi.
+Có thể sao chép `.env.example` thành `.env`. Biến PORT mặc định là 3000. Máy chủ dùng `~/.chesshehee.sqlite` cho cài đặt mới và tiếp tục dùng `~/.openchess.sqlite` nếu có dữ liệu cũ. Biến CHESS_DB cho phép chọn vị trí khác. Máy chủ kiểm tra quyền ghi trước khi mở cổng. Khi triển khai, đặt tệp này trên ổ đĩa bền vững, ngoài thư mục phục vụ web và cấp quyền ghi cho tiến trình Node. Dùng HTTPS, chuyển tiếp WebSocket tại `/ws` và chạy một tiến trình máy chủ. Triển khai đồng thời frontend và backend vì định dạng đồng bộ đã thay đổi.
 
 ## Cách hoạt động
 

@@ -41,6 +41,20 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     }
   }, [themeKey]);
 
+  const drag = React.useRef<{
+    pointer: number; from: Square; x: number; y: number; moving: boolean;
+  } | null>(null);
+  const suppressClick = React.useRef(false);
+  const [lifted, setLifted] = useState<{ from: Square; dx: number; dy: number } | null>(null);
+
+  useEffect(() => {
+    setSelectedSquare(null);
+    setPendingPromotion(null);
+    drag.current = null;
+    setLifted(null);
+  }, [game, orientation, disabled]);
+  const [focus, setFocus] = useState<Square>('e2');
+  const names = { p: 'tốt', n: 'mã', b: 'tượng', r: 'xe', q: 'hậu', k: 'vua' };
   const activeTheme = BOARD_THEMES[currentThemeKey] || BOARD_THEMES.green;
 
   const isFlipped = orientation === 'b';
@@ -76,6 +90,41 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     return null;
   }, [game]);
 
+  const play = (from: Square, to: Square) => {
+    setSelectedSquare(null);
+    if (disabled || !onMove || !game.moves({ square: from, verbose: true }).some(move => move.to === to)) return;
+    if (game.get(from)?.type === 'p' && /[18]$/.test(to)) {
+      setPendingPromotion({ from, to });
+    } else onMove(from, to);
+  };
+
+  // A short tap still selects a square. Only a deliberate drag lifts the piece.
+  const movePointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = drag.current;
+    if (!gesture || gesture.pointer !== event.pointerId) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!gesture.moving && Math.hypot(dx, dy) < 6) return;
+    gesture.moving = true;
+    setSelectedSquare(gesture.from);
+    setLifted({ from: gesture.from, dx, dy });
+  };
+
+  const stopPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = drag.current;
+    if (!gesture || gesture.pointer !== event.pointerId) return;
+    drag.current = null;
+    setLifted(null);
+    if (!gesture.moving) return;
+    suppressClick.current = true;
+    setSelectedSquare(null);
+    if (event.type !== 'pointerup') return;
+    const bounds = event.currentTarget.parentElement!.getBoundingClientRect();
+    const file = files[Math.floor(8 * (event.clientX - bounds.left) / bounds.width)];
+    const rank = ranks[Math.floor(8 * (event.clientY - bounds.top) / bounds.height)];
+    if (file && rank) play(gesture.from, (file + rank) as Square);
+  };
+
   const handleSquareClick = (square: Square) => {
     if (disabled || pendingPromotion) return;
 
@@ -101,25 +150,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       return;
     }
 
-    // Check if the move is legal
-    if (legalMovesForSelected.includes(square)) {
-      const sourcePiece = game.get(selectedSquare);
-      const isPawn = sourcePiece && sourcePiece.type === 'p';
-      const isPromotionRank = (sourcePiece?.color === 'w' && square.endsWith('8')) ||
-                              (sourcePiece?.color === 'b' && square.endsWith('1'));
-
-      if (isPawn && isPromotionRank) {
-        setPendingPromotion({ from: selectedSquare, to: square });
-        return;
-      }
-
-      if (onMove) {
-        onMove(selectedSquare, square);
-      }
-      setSelectedSquare(null);
-    } else {
-      setSelectedSquare(null);
-    }
+    play(selectedSquare, square);
   };
 
   const handlePromotionSelect = (pieceType: PieceType) => {
@@ -152,13 +183,15 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       )}
 
       {/* Main Board Container */}
-      <div className="relative w-[min(90vw,560px)] h-[min(90vw,560px)] rounded-lg shadow-xl border-4 border-stone-800/80 bg-stone-800 overflow-hidden">
+      <div className="relative w-[min(90vw,560px)] h-[min(90vw,560px)] rounded-lg shadow-xl border-4 border-[#324b39] bg-[#324b39] overflow-hidden">
         <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
           {ranks.map((rank, rankIdx) =>
             files.map((file, fileIdx) => {
               const square = `${file}${rank}` as Square;
               const isLightSquare = (rank + file.charCodeAt(0)) % 2 !== 0;
               const piece = game.get(square);
+              const movable = !disabled && !pendingPromotion && !!onMove && piece?.color === game.turn();
+              const carrying = lifted?.from === square;
 
               const isSelected = selectedSquare === square;
               const isLegalTarget = legalMovesForSelected.includes(square);
@@ -180,8 +213,42 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 <div
                   key={square}
                   id={`square-${square}`}
-                  onClick={() => handleSquareClick(square)}
-                  style={{ backgroundColor: squareColor }}
+                  role="button"
+                  aria-label={square + (piece ? ', ' + names[piece.type] + (piece.color === 'w' ? ' trắng' : ' đen') : '')}
+                  aria-pressed={isSelected}
+                  aria-disabled={disabled}
+                  tabIndex={!disabled && focus === square ? 0 : -1}
+                  onFocus={() => setFocus(square)}
+                  onKeyDown={e => {
+                    if (disabled) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSquareClick(square);
+                    } else if (e.key.startsWith('Arrow')) {
+                      e.preventDefault();
+                      const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+                      const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+                      const index = (rankIdx + dy) * 8 + fileIdx + dx;
+                      if (fileIdx + dx >= 0 && fileIdx + dx < 8) {
+                        (e.currentTarget.parentElement?.children[index] as HTMLElement)?.focus();
+                      }
+                    } else if (e.key === 'Escape') setSelectedSquare(null);
+                  }}
+                  onPointerDown={event => {
+                    if (!event.isPrimary || event.button !== 0) return;
+                    suppressClick.current = false;
+                    if (!movable) return;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    drag.current = { pointer: event.pointerId, from: square, x: event.clientX, y: event.clientY, moving: false };
+                  }}
+                  onPointerMove={movePointer}
+                  onPointerUp={stopPointer}
+                  onPointerCancel={stopPointer}
+                  onLostPointerCapture={stopPointer}
+                  onClick={event => {
+                    if (!suppressClick.current || event.detail === 0) handleSquareClick(square);
+                  }}
+                  style={{ backgroundColor: squareColor, touchAction: movable ? 'none' : 'auto', zIndex: carrying ? 35 : undefined }}
                   className={`relative flex items-center justify-center cursor-pointer transition-colors duration-100 ${customHighlightClass}`}
                 >
                   {/* King Check Glow */}
@@ -191,7 +258,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
                   {/* Chess Piece Vector */}
                   {piece && (
-                    <div className="relative z-10 w-[86%] h-[86%] flex items-center justify-center drop-shadow transition-transform active:scale-95">
+                    <div className="relative z-10 w-[86%] h-[86%] flex items-center justify-center drop-shadow"
+                      style={{ cursor: movable ? (carrying ? 'grabbing' : 'grab') : undefined,
+                        transform: carrying ? `translate(${lifted.dx}px,${lifted.dy}px) scale(1.08)` : undefined }}>
                       <ChessPieceIcon type={piece.type} color={piece.color} />
                     </div>
                   )}
@@ -241,6 +310,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 {(['q', 'r', 'b', 'n'] as PieceType[]).map((pType) => (
                   <button
                     key={pType}
+                    aria-label={names[pType]}
                     onClick={() => handlePromotionSelect(pType)}
                     className="p-3 bg-stone-800 hover:bg-stone-700 active:bg-amber-600 rounded-lg flex items-center justify-center transition-all border border-stone-600/50 hover:border-amber-400"
                   >

@@ -183,7 +183,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 Bạn Bè & Thách Đấu Kỳ Thủ
               </h1>
               <p className="text-xs text-stone-400">
-                Kết nối với bạn bè cờ vua, gửi lời thách đấu trực tiếp với bộ đếm đồng hồ chuẩn FIDE.
+                Danh sách mô phỏng trên máy này. Muốn chơi cùng bạn thật, hãy tạo phòng và gửi mã.
               </p>
             </div>
           </div>
@@ -488,7 +488,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-5 shadow-lg flex flex-col gap-3">
             <h3 className="text-sm font-bold text-stone-200 flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-400" />
-              Gợi ý kết bạn từ cộng đồng chesshehe
+              Gợi ý kết bạn từ cộng đồng chesshehee
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

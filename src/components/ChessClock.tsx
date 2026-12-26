@@ -37,16 +37,16 @@ export const ChessClock: React.FC<ChessClockProps> = ({
           : 'bg-stone-900/80 text-stone-400 border border-stone-800'
       }`}
     >
-      <div className="flex items-center gap-2">
+      <div className="min-w-0 flex items-center gap-2">
         <div
           className={`w-3 h-3 rounded-full border ${
             color === 'w'
-              ? 'bg-white border-stone-300'
-              : 'bg-stone-950 border-stone-600'
+              ? 'bg-white border-[#607965]'
+              : 'bg-[#18271f] border-[#607965]'
           }`}
         />
-        <div className="flex flex-col">
-          <span className="text-xs font-semibold text-stone-200 tracking-tight leading-none">
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate text-xs font-semibold text-stone-200 tracking-tight leading-none">
             {playerName}
           </span>
           {rating !== undefined && (

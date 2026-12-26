@@ -14,7 +14,7 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
   onUndo,
   canUndo = false,
 }) => {
-  const history = game.history({ verbose: true });
+  const history = React.useMemo(() => game.history({ verbose: true }), [game]);
 
   // Calculate captured pieces
   const capturedPieces: { whiteCaptures: PieceType[]; blackCaptures: PieceType[] } = React.useMemo(() => {
@@ -50,8 +50,9 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
     });
   }
 
-  const handleCopyPgn = () => {
-    navigator.clipboard.writeText(game.pgn());
+  const handleCopyPgn = async () => {
+    try { await navigator.clipboard.writeText(game.pgn()); }
+    catch { window.prompt('Sao chép PGN', game.pgn()); return; }
     alert('Đã sao chép chuỗi PGN của ván đấu vào bộ nhớ tạm!');
   };
 

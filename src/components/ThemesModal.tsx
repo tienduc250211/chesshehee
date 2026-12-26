@@ -40,13 +40,13 @@ export const ThemesModal: React.FC<ThemesModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-stone-100 flex items-center gap-2">
-                Tùy Biến Giao Diện Bàn Cờ
+                Màu bàn cờ
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30">
-                  5 Chủ Đề Chuẩn FIDE
+                  5 kiểu
                 </span>
               </h2>
               <p className="text-xs text-stone-400">
-                Lựa chọn phong cách thị giác phù hợp nhất với phong cách thi đấu của bạn
+                Chọn màu bạn thấy dễ nhìn nhất.
               </p>
             </div>
           </div>

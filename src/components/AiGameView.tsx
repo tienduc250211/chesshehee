@@ -1,7 +1,7 @@
 import { replay } from '../utils/replay';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Chess, Square } from 'chess.js';
-import { PieceColor, PieceType } from '../types';
+import { PieceColor, PieceType, ChessOpening } from '../types';
 import { ChessBoard } from './ChessBoard';
 import { MoveHistory } from './MoveHistory';
 import { ChessClock } from './ChessClock';
@@ -24,16 +24,19 @@ import {
 interface AiGameViewProps {
   userElo: number;
   initialOpponentIsAdmin?: boolean;
+  opening?: ChessOpening;
 }
 
 export type AiTimeControl = 'infinite' | '1+0' | '3+0' | '3+2' | '5+0' | '10+0' | '15+10';
 
 export const AiGameView: React.FC<AiGameViewProps> = ({
   userElo,
-  initialOpponentIsAdmin = false,
+  initialOpponentIsAdmin = false, opening,
 }) => {
-  const [game, setGame] = useState(() => new Chess());
-  const [playerColor, setPlayerColor] = useState<PieceColor>('w');
+  const [game, setGame] = useState(() => replay(opening?.moves || []));
+  const [practice, setPractice] = useState(opening);
+  const undoFloor = practice?.moves.length ?? 0;
+  const [playerColor, setPlayerColor] = useState<PieceColor>(game.turn());
   const [aiLevel, setAiLevel] = useState<AiLevel>(3);
   const [isBossMode, setIsBossMode] = useState<boolean>(initialOpponentIsAdmin);
   const [timeControl, setTimeControl] = useState<AiTimeControl>('3+2');
@@ -48,7 +51,10 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
   const [blackTimeMs, setBlackTimeMs] = useState<number>(3 * 60 * 1000);
   const [gameStarted, setGameStarted] = useState(false);
 
-  const lastTickRef = useRef<number>(Date.now());
+  const lastTickRef = useRef(performance.now());
+  const clocks = useRef({ w: whiteTimeMs, b: blackTimeMs });
+  const flagged = useRef(false);
+  const undoClocks = useRef<{w:number;b:number}[]>([]);
 
   // Time control details
   const getTimeControlConfig = useCallback((tc: AiTimeControl) => {
@@ -74,6 +80,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     if (g.isCheckmate()) {
       const winner = g.turn() === 'w' ? 'b' : 'w';
       const isWin = winner === playerColor;
+      g.setHeader('Result', winner === 'w' ? '1-0' : '0-1');
       soundFx.playVictorySound();
       const reason = isWin
         ? `Chiếu hết thắng lợi tại nước ${Math.ceil(g.history().length / 2)}`
@@ -81,40 +88,41 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
 
       recordMatch({
         gameMode: 'ai',
-        timeControl: timeControl === 'infinite' ? 'Không giới hạn' : `${timeControl} Blitz`,
-        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`,
+        timeControl: timeControl === 'infinite' ? 'Không giới hạn' : timeControl,
+        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `chesshehee Cấp ${aiLevel}`,
         opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
         myColor: playerColor,
         result: isWin ? 'win' : 'loss',
         reason,
-        eloChange: isWin ? +12 : -8,
+        eloChange: 0,
         movesCount: Math.ceil(g.history().length / 2),
         pgn: g.pgn(),
         finalFen: g.fen(),
       });
 
       setGameOverInfo({
-        title: isWin ? 'Chiến thắng vang dội!' : 'Chiếu hết! Bạn đã thua.',
+        title: isWin ? 'Bạn thắng!' : 'Chiếu hết! Bạn đã thua.',
         subtitle: isWin
           ? isBossMode
-            ? 'Bạn đã xuất sắc đánh bại Siêu Đại Kiện Tướng Tiến Đức VIP Pro (2950 Elo)!'
-            : `Bạn đã đánh bại OpenChess AI Cấp độ ${aiLevel}!`
+            ? 'Bạn thắng Đức rồi!'
+            : `Bạn đã đánh bại chesshehee AI Cấp độ ${aiLevel}!`
           : isBossMode
-          ? 'Tiến Đức VIP Pro đã tung đòn chiếu hết tuyệt đỉnh!'
+          ? 'Đức đã chiếu hết.'
           : 'Máy tính đã chiếu hết thành công.',
         isWin,
       });
     } else if (g.isDraw()) {
+      g.setHeader('Result', '1/2-1/2');
       const reason = g.isStalemate()
         ? 'Hòa do hết nước đi hợp lệ (Stalemate)'
         : g.isThreefoldRepetition()
         ? 'Hòa do lặp lại thế cờ 3 lần'
-        : 'Hòa do thiếu lực lượng chiếu hết';
+        : g.isDrawByFiftyMoves() ? 'Hòa theo luật 50 nước' : 'Hòa do không đủ quân chiếu hết';
 
       recordMatch({
         gameMode: 'ai',
-        timeControl: timeControl === 'infinite' ? 'Không giới hạn' : `${timeControl} Blitz`,
-        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`,
+        timeControl: timeControl === 'infinite' ? 'Không giới hạn' : timeControl,
+        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `chesshehee Cấp ${aiLevel}`,
         opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
         myColor: playerColor,
         result: 'draw',
@@ -133,6 +141,48 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     }
   }, [aiLevel, isBossMode, playerColor, timeControl]);
 
+  // Always settle a move against the clock before crediting the increment.
+  const tick = useCallback((moving = false) => {
+    if (flagged.current) return false;
+    if (timeControl === 'infinite') return true;
+    const now = performance.now();
+    const side = game.turn();
+    const previous = clocks.current[side];
+    const remaining = Math.max(0, previous - (gameStarted ? now - lastTickRef.current : 0));
+    lastTickRef.current = now;
+    const update = side === 'w' ? setWhiteTimeMs : setBlackTimeMs;
+    if (!remaining) {
+      flagged.current = true;
+      update(0);
+      const isWin = side !== playerColor;
+      const reason = isWin ? 'Máy hết giờ.' : 'Bạn đã hết giờ.';
+      game.setHeader('Result', side === 'w' ? '0-1' : '1-0');
+      recordMatch({
+        gameMode: 'ai', timeControl, opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : 'chesshehee cấp ' + aiLevel,
+        myColor: playerColor, result: isWin ? 'win' : 'loss', reason,
+        movesCount: Math.ceil(game.history().length / 2), pgn: game.pgn(), finalFen: game.fen(),
+      });
+      setGameOverInfo({ title: isWin ? 'Bạn thắng!' : 'Hết giờ', subtitle: reason, isWin });
+      return false;
+    }
+    if (remaining < 10000 && side === playerColor && Math.floor(remaining / 1000) !== Math.floor(previous / 1000)) {
+      soundFx.playLowTimeWarning();
+    }
+    clocks.current[side] = remaining;
+    if (moving) {
+      if (side === playerColor) undoClocks.current.push({ ...clocks.current });
+      clocks.current[side] += getTimeControlConfig(timeControl).incrementSeconds * 1000;
+    }
+    update(clocks.current[side]);
+    return true;
+  }, [timeControl, game, gameStarted, playerColor, aiLevel, isBossMode, getTimeControlConfig]);
+
+  useEffect(() => {
+    if (!gameStarted || timeControl === 'infinite' || gameOverInfo || game.isGameOver()) return;
+    const timer = setInterval(() => tick(), 100);
+    return () => clearInterval(timer);
+  }, [gameStarted, timeControl, gameOverInfo, game, tick]);
+
   // Changing positions or starting another game cancels the old search.
   useEffect(() => {
     if (gameOverInfo || game.isGameOver() || game.turn() === playerColor) {
@@ -143,18 +193,14 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     const worker = new Worker(new URL('../workers/opponent.ts', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }: MessageEvent<AiMoveResult | null>) => {
       setIsAiThinking(false);
-      if (!data) return;
+      if (!data || !tick(true)) return;
       const updated = replay(game.history());
       const move = updated.move(data);
       soundFx.playMoveSound();
       setLastMove({ from: move.from, to: move.to });
       setEvalScore(data.evalScore);
-      const { incrementSeconds } = getTimeControlConfig(timeControl);
-      const addTime = playerColor === 'w' ? setBlackTimeMs : setWhiteTimeMs;
-      addTime(t => t + incrementSeconds * 1000);
       setGame(updated);
       checkGameOver(updated);
-      lastTickRef.current = Date.now();
     };
     worker.onerror = () => {
       setIsAiThinking(false);
@@ -162,7 +208,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     };
     worker.postMessage({ fen: game.fen(), level: isBossMode ? 5 : aiLevel });
     return () => worker.terminate();
-  }, [game, gameOverInfo, playerColor, aiLevel, isBossMode, timeControl, getTimeControlConfig, checkGameOver]);
+  }, [game, gameOverInfo, playerColor, aiLevel, isBossMode, timeControl, getTimeControlConfig, checkGameOver, tick]);
 
   // Handle Player Move
   const handlePlayerMove = (from: Square, to: Square, promotion?: PieceType): boolean => {
@@ -178,24 +224,14 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
         promotion: promotion || 'q',
       });
 
-      if (move) {
+      if (move && tick(true)) {
         soundFx.playMoveSound();
         setGameStarted(true);
         setLastMove({ from: move.from, to: move.to });
 
-        // Add increment to player
-        const { incrementSeconds } = getTimeControlConfig(timeControl);
-        if (timeControl !== 'infinite' && incrementSeconds > 0) {
-          if (playerColor === 'w') {
-            setWhiteTimeMs((t) => t + incrementSeconds * 1000);
-          } else {
-            setBlackTimeMs((t) => t + incrementSeconds * 1000);
-          }
-        }
-
         setGame(updatedGame);
         checkGameOver(updatedGame);
-        lastTickRef.current = Date.now();
+
 
         return true;
       }
@@ -205,96 +241,12 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     return false;
   };
 
-  // Clock Countdown Interval
-  useEffect(() => {
-    if (timeControl === 'infinite' || !gameStarted || game.isGameOver() || Boolean(gameOverInfo)) {
-      return;
-    }
-
-    lastTickRef.current = Date.now();
-    const interval = setInterval(() => {
-      const now = Date.now();
-      const delta = now - lastTickRef.current;
-      lastTickRef.current = now;
-
-      const currentTurn = game.turn();
-      if (currentTurn === 'w') {
-        setWhiteTimeMs((prev) => {
-          const next = prev - delta;
-          if (next <= 0) {
-            clearInterval(interval);
-            const isWin = playerColor === 'b';
-            soundFx.playVictorySound();
-            recordMatch({
-              gameMode: 'ai',
-              timeControl: `${timeControl} Blitz`,
-              opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`,
-              opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
-              myColor: playerColor,
-              result: isWin ? 'win' : 'loss',
-              reason: isWin ? 'Đối thủ đã hết thời gian trước (Timeout)' : 'Bạn đã để hết thời gian (Timeout)',
-              eloChange: isWin ? +12 : -8,
-              movesCount: Math.ceil(game.history().length / 2),
-              pgn: game.pgn(),
-              finalFen: game.fen(),
-            });
-            setGameOverInfo({
-              title: isWin ? 'Chiến Thắng!' : 'Hết Giờ! Bạn đã thua.',
-              subtitle: isWin
-                ? 'Đối thủ đã hết thời gian trước!'
-                : 'Bạn đã để hết thời gian (Timeout).',
-              isWin,
-            });
-            return 0;
-          }
-          if (next < 10000 && Math.floor(next / 1000) !== Math.floor(prev / 1000) && playerColor === 'w') {
-            soundFx.playLowTimeWarning();
-          }
-          return next;
-        });
-      } else {
-        setBlackTimeMs((prev) => {
-          const next = prev - delta;
-          if (next <= 0) {
-            clearInterval(interval);
-            const isWin = playerColor === 'w';
-            soundFx.playVictorySound();
-            recordMatch({
-              gameMode: 'ai',
-              timeControl: `${timeControl} Blitz`,
-              opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`,
-              opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
-              myColor: playerColor,
-              result: isWin ? 'win' : 'loss',
-              reason: isWin ? 'Đối thủ đã hết thời gian trước (Timeout)' : 'Bạn đã để hết thời gian (Timeout)',
-              eloChange: isWin ? +12 : -8,
-              movesCount: Math.ceil(game.history().length / 2),
-              pgn: game.pgn(),
-              finalFen: game.fen(),
-            });
-            setGameOverInfo({
-              title: isWin ? 'Chiến Thắng!' : 'Hết Giờ! Bạn đã thua.',
-              subtitle: isWin
-                ? 'Đối thủ đã hết thời gian trước!'
-                : 'Bạn đã để hết thời gian (Timeout).',
-              isWin,
-            });
-            return 0;
-          }
-          if (next < 10000 && Math.floor(next / 1000) !== Math.floor(prev / 1000) && playerColor === 'b') {
-            soundFx.playLowTimeWarning();
-          }
-          return next;
-        });
-      }
-    }, 100);
-
-    return () => clearInterval(interval);
-  }, [gameStarted, game, timeControl, gameOverInfo, playerColor]);
-
   // Start new game
   const handleStartNewGame = (color: PieceColor = playerColor, tc: AiTimeControl = timeControl) => {
     const newG = new Chess();
+    setPractice(undefined);
+    flagged.current = false;
+    undoClocks.current = [];
     setGame(newG);
     setPlayerColor(color);
     setLastMove(null);
@@ -304,17 +256,25 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
 
     const { baseMinutes } = getTimeControlConfig(tc);
     const initialMs = baseMinutes * 60 * 1000;
+    clocks.current = { w: initialMs, b: initialMs };
     setWhiteTimeMs(initialMs);
     setBlackTimeMs(initialMs);
 
     if (color === 'b') {
       setGameStarted(true);
-      lastTickRef.current = Date.now();
+      lastTickRef.current = performance.now();
     }
   };
 
   const handleUndo = () => {
-    if (isAiThinking || game.history().length < 2) return;
+    if (isAiThinking || game.history().length < undoFloor + 2) return;
+    const saved = undoClocks.current.pop();
+    if (saved) {
+      clocks.current = saved;
+      setWhiteTimeMs(saved.w);
+      setBlackTimeMs(saved.b);
+    }
+    lastTickRef.current = performance.now();
     const updated = replay(game.history().slice(0, -2));
     setGame(updated);
     const history = updated.history({ verbose: true });
@@ -330,7 +290,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     { level: 5 as AiLevel, name: 'Cấp 5 - Kiện tướng', elo: 2300, desc: 'Trừng phạt sai lầm tối đa' },
   ];
 
-  const opponentName = isBossMode ? 'Tiến Đức VIP Pro (GM)' : `OpenChess Cấp ${aiLevel}`;
+  const opponentName = isBossMode ? 'Tiến Đức VIP Pro (GM)' : `chesshehee Cấp ${aiLevel}`;
   const opponentElo = isBossMode ? 2950 : levelConfigs[aiLevel - 1].elo;
   const opponentColor: PieceColor = playerColor === 'w' ? 'b' : 'w';
 
@@ -338,6 +298,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     <div className="flex flex-col lg:flex-row gap-6 max-w-7xl mx-auto w-full items-start justify-center">
       {/* Board & Clocks Column */}
       <div className="flex flex-col items-center gap-3 w-full lg:w-auto">
+        {practice && <strong className="text-amber-300">{practice.vietnameseName} · {practice.eco}</strong>}
         {/* Opponent Clock & Header */}
         <div className="w-[min(90vw,560px)] flex flex-col gap-1.5">
           {timeControl !== 'infinite' ? (
@@ -370,7 +331,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
                         Đang tính toán nước đi...
                       </span>
                     ) : isBossMode ? (
-                      <span className="text-amber-300">Siêu Đại Kiện Tướng • Tấn công bão táp</span>
+                      <span className="text-amber-300">Máy cấp 5</span>
                     ) : (
                       <span>{levelConfigs[aiLevel - 1].desc}</span>
                     )}
@@ -445,7 +406,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
           <div className="flex items-center justify-between border-b border-stone-800 pb-2">
             <h2 className="text-xs uppercase tracking-wider font-bold text-amber-400 flex items-center gap-1.5">
               <Bot className="w-4 h-4" />
-              Cài đặt ván cờ & Thời gian
+              Chơi với máy
             </h2>
             <button
               onClick={() => setSoundEnabled((v) => !v)}
@@ -460,7 +421,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
           <div className="flex flex-col gap-1.5">
             <label className="text-xs text-stone-300 font-semibold flex items-center gap-1">
               <Clock className="w-3.5 h-3.5 text-amber-400" />
-              Thời gian thi đấu (Chess Clock):
+              Thời gian mỗi bên
             </label>
             <select
               value={timeControl}
@@ -474,10 +435,10 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
               <option value="infinite">Không giới hạn (Thư giãn)</option>
               <option value="1+0">1 phút (Bullet chớp nhoáng)</option>
               <option value="3+0">3 phút (Blitz tiêu chuẩn)</option>
-              <option value="3+2">3+2s (Blitz FIDE bù giờ)</option>
+              <option value="3+2">3 phút + 2 giây mỗi nước</option>
               <option value="5+0">5 phút (Blitz trung bình)</option>
               <option value="10+0">10 phút (Rapid tiêu chuẩn)</option>
-              <option value="15+10">15+10s (Classical phân tích)</option>
+              <option value="15+10">15 phút + 10 giây mỗi nước</option>
             </select>
           </div>
 
@@ -498,7 +459,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
                 }`}
               >
                 <Crown className="w-3 h-3" />
-                {isBossMode ? 'Đang đấu Tiến Đức VIP Pro' : 'Thách đấu Admin'}
+                {isBossMode ? 'Đổi đối thủ' : 'Đấu với Đức'}
               </button>
             </label>
 
@@ -507,7 +468,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
                 <Crown className="w-5 h-5 text-amber-400 shrink-0" />
                 <div>
                   <div className="font-bold text-amber-300">Tiến Đức VIP Pro (2950 Elo)</div>
-                  <div className="text-[10px] text-stone-400">Siêu Đại Kiện Tướng • Tấn công tàn khốc</div>
+                  <div className="text-[10px] text-stone-400">Máy cấp 5</div>
                 </div>
               </div>
             ) : (
@@ -537,7 +498,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
                     : 'bg-stone-800 text-stone-300 border-stone-700 hover:bg-stone-700'
                 }`}
               >
-                Cầm Trắng (Đi trước)
+                Cầm trắng
               </button>
               <button
                 onClick={() => handleStartNewGame('b', timeControl)}
@@ -547,7 +508,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
                     : 'bg-stone-800 text-stone-300 border-stone-700 hover:bg-stone-700'
                 }`}
               >
-                Cầm Đen (Đi sau)
+                Cầm đen
               </button>
             </div>
           </div>
@@ -559,11 +520,11 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
               className="flex-1 py-2 px-3 bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold rounded text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <Play className="w-3.5 h-3.5" />
-              Ván Mới
+              Ván mới
             </button>
             <button
               onClick={handleUndo}
-              disabled={isAiThinking || game.history().length < 2}
+              disabled={isAiThinking || game.history().length < undoFloor + 2}
               className="py-2 px-3 bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-stone-300 rounded text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
               title="Đi lại 1 nước"
             >
@@ -575,7 +536,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
 
         {/* Move History Component */}
         <div className="h-72">
-          <MoveHistory game={game} onUndo={handleUndo} canUndo={game.history().length >= 2 && !isAiThinking} />
+          <MoveHistory game={game} onUndo={handleUndo} canUndo={game.history().length >= undoFloor + 2 && !isAiThinking} />
         </div>
       </div>
 

@@ -53,66 +53,44 @@ export const TIME_CONTROLS: TimeControlConfig[] = [
 
 export const INITIAL_PUZZLES: TacticalPuzzle[] = [
   {
-    id: 'puz-01',
-    title: 'Đòn Chĩa Đôi (Royal Knight Fork)',
-    rating: 1250,
-    theme: ['Đòn Chĩa', 'Tấn công Vua & Hậu', 'Chiến thuật Trung cuộc'],
-    fen: 'r1b1k2r/pppp1ppp/8/4n3/1b1NP2q/2N5/PPP2PPP/R1BQKB1R w KQkq - 1 8',
+    id: 'mate-f7', title: 'Điểm yếu f7', rating: 750, theme: ['Chiếu hết trong 1 nước'],
+    fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
     turnToMove: 'w',
-    opponentInitialMove: { from: 'd7', to: 'd5', san: 'd5' },
-    solutionMoves: [
-      { from: 'd4', to: 'f5', san: 'Nf5' },
-      { from: 'h4', to: 'f6', san: 'Qf6' },
-      { from: 'f5', to: 'g7', san: 'Nxg7#' }
-    ],
-    hint: 'Tìm vị trí nhảy mã gây áp lực lớn lên các ô yếu ở cánh vua của đối phương.',
-    explanation: 'Nước nhảy Mã f5 khai thác cấu trúc suy yếu ở f7/g7 đồng thời dọa chiếu bí và bắt quân.'
+    solutionMoves: [{ from: 'h5', to: 'f7', san: 'Qxf7#' }],
+    hint: 'Tìm ô mà cả hậu lẫn tượng trắng cùng nhắm tới.',
+    explanation: 'Hậu bắt tốt f7. Tượng c4 bảo vệ hậu nên vua đen không thể bắt lại.'
   },
   {
-    id: 'puz-02',
-    title: 'Chiếu Hết Hành Lang (Back-Rank Mate)',
-    rating: 1380,
-    theme: ['Chiếu Hết', 'Hàng 8 Yếu', 'Hy sinh Xe'],
-    fen: '3r2k1/5ppp/8/8/8/8/4RPPP/6K1 w - - 0 1',
-    turnToMove: 'w',
-    opponentInitialMove: { from: 'd8', to: 'd1', san: 'Rd1+' },
-    solutionMoves: [
-      { from: 'e2', to: 'e1', san: 'Re1' },
-      { from: 'd1', to: 'e1', san: 'Rxe1#' }
-    ],
-    hint: 'Khi hàng ngang cuối cùng không có lối thoát (không có ô thở cho vua), các đòn hy sinh hoặc chặn chiếu sẽ quyết định ván đấu.',
-    explanation: 'Vua đen bị chặn hoàn toàn bởi hàng tốt f7, g7, h7. Xe kiểm soát hàng 1 dứt điểm trận đấu.'
+    id: 'mate-f2', title: 'Đến lượt đen', rating: 850, theme: ['Chiếu hết trong 1 nước'],
+    fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2',
+    turnToMove: 'b',
+    solutionMoves: [{ from: 'd8', to: 'h4', san: 'Qh4#' }],
+    hint: 'Hai tốt f và g đã rời vị trí. Hãy nhìn đường chéo tới e1.',
+    explanation: 'Hậu xuống h4. Trắng không thể chặn đường chiếu, bắt hậu hay chạy vua.'
   },
   {
-    id: 'puz-03',
-    title: 'Đòn Ghim Tuyệt Đối (Absolute Pin on Queen)',
-    rating: 1520,
-    theme: ['Đòn Ghim (Pin)', 'Bắt Hậu', 'Tận dụng Tượng'],
-    fen: 'r1b1k2r/pp3ppp/2n1p3/3p4/3P4/b1q1BN2/P1P2PPP/1R1QKB1R w Kkq - 2 11',
+    id: 'mate-rank', title: 'Hai xe phối hợp', rating: 1150, theme: ['Chiếu hết trong 2 nước'],
+    fen: '3r2k1/5ppp/8/8/8/8/4RPPP/4R1K1 w - - 0 1',
     turnToMove: 'w',
-    opponentInitialMove: { from: 'c3', to: 'b2', san: 'Qxb2' },
     solutionMoves: [
-      { from: 'e3', to: 'd2', san: 'Bd2' },
-      { from: 'b2', to: 'b3', san: 'Qb3' },
-      { from: 'b1', to: 'b3', san: 'Rxb3' }
+      { from: 'e2', to: 'e8', san: 'Re8+' },
+      { from: 'd8', to: 'e8', san: 'Rxe8' },
+      { from: 'e1', to: 'e8', san: 'Rxe8#' }
     ],
-    hint: 'Hãy bẫy quân Hậu đối phương khi nó tham ăn tốt ở hàng dưới.',
-    explanation: 'Đòn phát triển tượng d2 ghim và bẫy đường rút lui của Hậu đối phương trên cột mở.'
+    hint: 'Xe nào có thể chiếu trước trên hàng 8?',
+    explanation: 'Xe d8 buộc phải bắt xe trắng. Xe còn lại lên e8 chiếu hết vì vua đen bị ba tốt chắn đường.'
   },
   {
-    id: 'puz-04',
-    title: 'Chiếu Thắt (Smothered Mate - Philidor)',
-    rating: 1850,
-    theme: ['Smothered Mate', 'Hy Sinh Hậu', 'Mã Độc Cô'],
-    fen: '6k1/5ppp/8/8/8/5Q2/6PP/4R1K1 w - - 0 1',
+    id: 'mate-knight', title: 'Một nước thí hậu', rating: 1450, theme: ['Chiếu thắt', 'Chiếu hết trong 2 nước'],
+    fen: '5r1k/6pp/7N/3Q4/8/8/8/6K1 w - - 0 1',
     turnToMove: 'w',
-    opponentInitialMove: { from: 'g8', to: 'h8', san: 'Kh8' },
     solutionMoves: [
-      { from: 'f3', to: 'a8', san: 'Qa8+' },
-      { from: 'h8', to: 'g8', san: 'Qxa8' }
+      { from: 'd5', to: 'g8', san: 'Qg8+' },
+      { from: 'f8', to: 'g8', san: 'Rxg8' },
+      { from: 'h6', to: 'f7', san: 'Nf7#' }
     ],
-    hint: 'Hãy tìm nước chiếu ép vua vào góc trước khi tung đòn quyết định.',
-    explanation: 'Mô hình kinh điển ép đối phương tự lấy quân của mình chặn đường thoát của Vua.'
+    hint: 'Buộc xe đen chặn lối thoát của chính vua mình ở g8.',
+    explanation: 'Mã h6 bảo vệ g8 nên chỉ xe mới bắt được hậu. Sau đó mã nhảy tới f7 và vua đen hết đường chạy.'
   }
 ];
 
@@ -139,7 +117,7 @@ export const CHESS_NEWS: ChessArticle[] = [
     id: 'art-02',
     title: 'Tích Hợp Stockfish Engine Vào Web Hiện Đại: WebAssembly vs Cloud API',
     category: 'Phân tích ván đấu',
-    author: 'Ban Kỹ Thuật chesshehe',
+    author: 'Ban Kỹ Thuật chesshehee',
     publishDate: '12/03/2026',
     readTime: '9 phút',
     summary: 'So sánh ưu nhược điểm giữa việc chạy Stockfish Wasm trực tiếp trên trình duyệt bằng Web Worker và dựng Server-side UCI Cluster.',

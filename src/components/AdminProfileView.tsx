@@ -117,8 +117,8 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
             </div>
 
             <p className="text-stone-300 text-sm max-w-2xl leading-relaxed">
-              Nhà sáng lập, kiến trúc sư trưởng hệ thống và Quản trị viên tối cao của nền tảng <strong>chesshehe</strong>. 
-              Kỳ thủ cờ chớp đẳng cấp VIP Pro với phong cách tấn công bão táp, chuyên gia bóp nghẹt mọi đối thủ trong tàn cuộc.
+              Tiến Đức làm <strong>chesshehee</strong> để rủ bạn bè chơi cờ.
+              Bạn có thể thử đấu với phiên bản máy của Đức ở đây.
             </p>
 
             {/* Quick stats pills */}

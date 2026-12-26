@@ -66,7 +66,10 @@ export function useOnline() {
   }
 
   async function command(path: string, body: object = {}) {
-    if (pending.current) return false;
+    if (pending.current) {
+      setError('Đang gửi thao tác trước. Hãy thử lại sau một chút.');
+      return false;
+    }
     pending.current = true;
     generation.current++;
     setError('');
@@ -76,7 +79,11 @@ export function useOnline() {
       else receive(reply);
       return true;
     } catch (err) {
-      setError((err as Error).message);
+      if ((err as { status?: number }).status) setError((err as Error).message);
+      else {
+        setConnected(false);
+        setError('Chưa nhận được phản hồi. Hãy kiểm tra lại bàn cờ sau khi kết nối.');
+      }
       return false;
     } finally {
       pending.current = false;
@@ -139,9 +146,15 @@ export function useOnline() {
       const code = sessionStorage.getItem('openchess.room');
       try {
         const data = await request(code ? 'rooms/' + code + '/sync' : 'matchmaking/poll');
-        if (!closed && generation.current === version) receive(data);
+        if (!closed && generation.current === version) {
+          setConnected(true);
+          receive(data);
+        }
       } catch (err) {
-        if (!closed && generation.current === version && (err as { status?: number }).status === 404) {
+        if (closed || generation.current !== version) return;
+        const status = (err as { status?: number }).status;
+        if (!status) setConnected(false);
+        if (status === 404) {
           clear();
           setError('Phòng đã hết hạn.');
         }
@@ -151,8 +164,18 @@ export function useOnline() {
     }
     sync();
     const live = connectionType === 'ws' && room?.yourColor && !isSearchingPool;
-    const timer = setInterval(sync, live ? 6000 : 1200);
-    return () => { closed = true; clearInterval(timer); };
+    const timer = setInterval(sync, !room && !isSearchingPool ? 12000 : live ? 6000 : 1200);
+    const offline = () => setConnected(false);
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', offline);
+    window.addEventListener('focus', sync);
+    return () => {
+      closed = true;
+      clearInterval(timer);
+      window.removeEventListener('online', sync);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('focus', sync);
+    };
   }, [room?.roomId, room?.status, isSearchingPool, connectionType]);
 
   useEffect(() => {

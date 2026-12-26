@@ -85,7 +85,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const currentUserEntry = rawList.find((p) => p.isCurrentUser);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6">
+    <div className="rankings w-full min-w-0 max-w-7xl mx-auto sm:px-4 py-4">
       {/* Header */}
       <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-stone-800 pb-5">
         <div className="flex items-center gap-2.5">
@@ -94,19 +94,19 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </div>
           <div>
             <h1 className="text-xl font-bold text-stone-100 flex items-center gap-2">
-              Bảng Xếp Hạng Cao Thủ Toàn Cầu
+              Bảng xếp hạng
               <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 font-semibold">
-                Xếp Hạng FIDE & chesshehe
+                Bản mẫu
               </span>
             </h1>
             <p className="text-xs text-stone-400 mt-0.5">
-              Vinh danh các Kiện tướng, Đại kiện tướng và kỳ thủ xuất sắc nhất hệ thống
+              Danh sách minh họa, chưa cập nhật từ các ván online.
             </p>
           </div>
         </div>
 
         {/* Category switcher */}
-        <div className="flex items-center gap-1.5 bg-stone-900 p-1 rounded-xl border border-stone-800 text-xs">
+        <div className="grid grid-cols-2 sm:flex items-center gap-1.5 bg-stone-900 p-1 rounded-xl border border-stone-800 text-xs">
           {LEADERBOARD_CATEGORIES.map((cat) => (
             <button
               key={cat.id}
@@ -160,7 +160,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               onClick={() => onChallengePlayer(topThree[1].name, topThree[1].rating)}
               className="mt-3 w-full py-1.5 bg-stone-800 hover:bg-stone-700 hover:scale-[1.02] text-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer flex items-center justify-center gap-1 border border-stone-700 shadow-sm"
             >
-              <Swords className="w-3 h-3 text-amber-400" /> Thách Đấu
+              <Swords className="w-3 h-3 text-amber-400" /> Đấu máy
             </button>
           </div>
         )}
@@ -226,7 +226,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                   onClick={() => onChallengePlayer(topThree[0].name, topThree[0].rating, true)}
                   className="py-2 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 hover:scale-[1.02] text-stone-950 text-xs font-extrabold rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 shadow-md"
                 >
-                  <Swords className="w-3.5 h-3.5" /> Thách Đấu
+                  <Swords className="w-3.5 h-3.5" /> Đấu máy
                 </button>
               )}
               {onOpenAdminProfile && (
@@ -278,7 +278,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               onClick={() => onChallengePlayer(topThree[2].name, topThree[2].rating)}
               className="mt-3 w-full py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer flex items-center justify-center gap-1 border border-stone-700"
             >
-              <Swords className="w-3 h-3 text-amber-400" /> Thách Đấu
+              <Swords className="w-3 h-3 text-amber-400" /> Đấu máy
             </button>
           </div>
         )}
@@ -441,7 +441,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700'
                         }`}
                       >
-                        <Swords className="w-3 h-3 text-amber-400" /> Thách Đấu
+                        <Swords className="w-3 h-3 text-amber-400" /> Đấu máy
                       </button>
                     ) : (
                       <span className="text-[11px] text-amber-400 font-bold italic">

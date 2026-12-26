@@ -1,3 +1,4 @@
+import { replay } from '../utils/replay';
 import React, { useState, useMemo } from 'react';
 import { Chess, Square } from 'chess.js';
 import { ChessBoard } from './ChessBoard';
@@ -99,10 +100,10 @@ export const OpeningExplorerView: React.FC<OpeningExplorerViewProps> = ({
   }, [searchQuery, categoryFilter]);
 
   // Allow playing moves on the explorer board
-  const handleMove = (from: Square, to: Square) => {
-    const nextGame = new Chess(game.fen());
+  const handleMove = (from: Square, to: Square, promotion = 'q') => {
+    const nextGame = replay(game.history());
     try {
-      const result = nextGame.move({ from, to, promotion: 'q' });
+      const result = nextGame.move({ from, to, promotion });
       if (result) {
         setGame(nextGame);
         setCurrentStepIndex((prev) => prev + 1);
@@ -124,13 +125,13 @@ export const OpeningExplorerView: React.FC<OpeningExplorerViewProps> = ({
           </div>
           <div>
             <h1 className="text-xl font-bold text-stone-100 flex items-center gap-2">
-              Sách Khai Cuộc & Tra Cứu Thế Cờ (ECO Explorer)
+              Khai cuộc
               <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 font-semibold">
-                Chuẩn Bách Khoa Toàn Thư FIDE
+                ECO
               </span>
             </h1>
             <p className="text-xs text-stone-400 mt-0.5">
-              Khám phá các thế khai cuộc kinh điển, tỷ lệ thắng GM và ý tưởng chiến lược then chốt
+              Chọn một thế cờ rồi chơi tiếp với máy. Các số liệu chỉ để minh họa.
             </p>
           </div>
         </div>
@@ -198,7 +199,7 @@ export const OpeningExplorerView: React.FC<OpeningExplorerViewProps> = ({
               onClick={handleJumpToOpeningEnd}
               className="px-2.5 py-1 text-xs bg-stone-800 hover:bg-stone-700 text-amber-400 rounded-lg font-semibold border border-stone-700 transition cursor-pointer"
             >
-              Thế Cờ Khai Cuộc
+              Về thế mẫu
             </button>
           </div>
 
@@ -284,11 +285,11 @@ export const OpeningExplorerView: React.FC<OpeningExplorerViewProps> = ({
               </div>
               {onPracticeWithAi && (
                 <button
-                  onClick={() => onPracticeWithAi(activeOpening)}
+                  disabled={game.isGameOver()} onClick={() => onPracticeWithAi({ ...activeOpening, moves: game.history(), fen: game.fen() })}
                   className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold rounded-lg text-xs transition cursor-pointer flex items-center gap-1.5 shadow"
                 >
                   <Swords className="w-3.5 h-3.5" />
-                  Tập Luyện Với AI
+                  Tập luyện với máy
                 </button>
               )}
             </div>

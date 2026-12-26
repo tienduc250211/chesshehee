@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -12,7 +13,9 @@ const app = express();
 const server = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
 const sockets = new Map<string, WebSocket>();
-const rooms = new Rooms(process.env.CHESS_DB || path.join(homedir(), '.openchess.sqlite'), (id, state) => {
+const legacy = path.join(homedir(), '.openchess.sqlite');
+const database = process.env.CHESS_DB || (existsSync(legacy) ? legacy : path.join(homedir(), '.chesshehee.sqlite'));
+const rooms = new Rooms(database, (id, state) => {
   const socket = sockets.get(id);
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ...state, now: Date.now() }));
 });
@@ -125,7 +128,7 @@ async function start() {
     app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   }
   server.listen(Number(process.env.PORT ?? 3000), () => {
-    console.log('OpenChess listening on port', (server.address() as import('node:net').AddressInfo).port);
+    console.log('chesshehee listening on port', (server.address() as import('node:net').AddressInfo).port);
   });
 }
 

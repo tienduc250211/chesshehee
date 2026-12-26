@@ -76,7 +76,7 @@ export const ACHIEVEMENT_TITLES: AchievementTitleConfig[] = [
     id: 'admin_supreme',
     title: 'GM 2950 • Quản Trị Viên Tối Cao',
     badge: '👑 ADMIN SUPREME',
-    description: 'Danh hiệu cao quý nhất vũ trụ cờ vua OpenChess',
+    description: 'Danh hiệu cao quý nhất vũ trụ cờ vua chesshehee',
     requirementText: 'Dành riêng cho Quản Trị Viên Tiến Đức VIP Pro',
     adminOnly: true,
     checkUnlocked: (p) => !!p.isAdmin,
@@ -91,7 +91,7 @@ export const ACHIEVEMENT_TITLES: AchievementTitleConfig[] = [
     id: 'title_beginner',
     title: 'Tân Thủ (Elo 700)',
     badge: '🎖️ TÂN THỦ',
-    description: 'Bước đầu gia nhập sàn đấu trí tuệ đỉnh cao OpenChess',
+    description: 'Bước đầu gia nhập sàn đấu trí tuệ đỉnh cao chesshehee',
     requirementText: 'Mở khóa mặc định cho toàn bộ kỳ thủ',
     checkUnlocked: () => true,
     getProgress: () => ({ current: 1, target: 1, percent: 100 }),
@@ -192,7 +192,7 @@ export const ACHIEVEMENT_TITLES: AchievementTitleConfig[] = [
   // Thành tựu 9: Cao thủ cờ chớp 800+
   {
     id: 'title_blitz_master',
-    title: 'Cao Thủ Cờ Chớp OpenChess',
+    title: 'Cao Thủ Cờ Chớp chesshehee',
     badge: '💎 CAO THỦ',
     description: 'Làm chủ tốc độ và sức ép thời gian nghẹt thở',
     requirementText: 'Đạt Elo Blitz ≥ 800',
@@ -230,7 +230,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   // Form State
   const [usernameInput, setUsernameInput] = useState(profile.username || 'Kỳ thủ Việt');
   const [titleInput, setTitleInput] = useState(profile.title || 'Tân Thủ (Elo 700)');
-  const [bioInput, setBioInput] = useState(profile.bio || 'Kỳ thủ đam mê cờ vua trên OpenChess!');
+  const [bioInput, setBioInput] = useState(profile.bio || 'Kỳ thủ đam mê cờ vua trên chesshehee!');
   const [countryInput, setCountryInput] = useState(profile.country || 'Việt Nam');
   const [flagInput, setFlagInput] = useState(profile.flag || '🇻🇳');
   const [playStyleInput, setPlayStyleInput] = useState(profile.playStyle || AVAILABLE_PLAYSTYLES[0]);
@@ -797,7 +797,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
-                  Hệ Số Elo Hiện Tại (Theo Tiêu Chuẩn OpenChess)
+                  Hệ Số Elo Hiện Tại (Theo Tiêu Chuẩn chesshehee)
                 </span>
                 <span className="text-[11px] text-amber-400 font-mono">Mốc khởi điểm chuẩn: 700 Elo</span>
               </div>
@@ -978,7 +978,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               className="text-[11px] text-stone-500 hover:text-amber-400 transition cursor-pointer flex items-center justify-center gap-1.5 mx-auto"
             >
               <LogOut className="w-3 h-3" />
-              <span>Đổi tài khoản hoặc đăng nhập lại</span>
+              <span>Đổi biệt danh trên máy này</span>
             </button>
           </div>
         )}

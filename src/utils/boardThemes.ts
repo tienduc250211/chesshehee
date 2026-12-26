@@ -3,10 +3,10 @@ import { BoardThemeConfig, BoardThemeKey } from '../types';
 export const BOARD_THEMES: Record<BoardThemeKey, BoardThemeConfig> = {
   green: {
     id: 'green',
-    name: 'Tournament Green',
-    description: 'Xanh lá đấu giải FIDE quốc tế tiêu chuẩn Lichess & Chess.com',
-    lightSquare: '#eeeed2',
-    darkSquare: '#769656',
+    name: 'Xanh lá',
+    description: 'Xanh dịu và màu giấy kem',
+    lightSquare: '#fff1d4',
+    darkSquare: '#789b7a',
     lastMoveLight: '#f5f682',
     lastMoveDark: '#b9ca43',
     selectedColor: '#f7eb75',

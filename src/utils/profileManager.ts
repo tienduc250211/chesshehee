@@ -7,7 +7,7 @@ export const ADMIN_BASE_PROFILE: PlayerProfile = {
   isAdmin: true,
   title: 'GM 2950 • Quản Trị Viên Tối Cao',
   avatarUrl: getAvatarUrlById('admin_tienduc'),
-  bio: 'Kỳ thủ số 1 Việt Nam • Sáng lập & Quản trị viên Tối cao OpenChess • Elo GM 2950',
+  bio: 'Kỳ thủ số 1 Việt Nam • Sáng lập & Quản trị viên Tối cao chesshehee • Elo GM 2950',
   country: 'Việt Nam',
   flag: '🇻🇳',
   playStyle: 'Tấn công bão táp & Bẫy chiến thuật',
@@ -31,7 +31,7 @@ export const DEFAULT_GUEST_PROFILE: PlayerProfile = {
   isAdmin: false,
   title: 'Tân Thủ (Elo 700)',
   avatarUrl: getAvatarUrlById('cyber_knight'),
-  bio: 'Tân thủ bước vào thế giới cờ vua đỉnh cao OpenChess. Mục tiêu: Chinh phục Đại Kiện Tướng!',
+  bio: 'Chơi vui là chính!',
   country: 'Việt Nam',
   flag: '🇻🇳',
   playStyle: 'Cân bằng & Linh hoạt',
@@ -59,12 +59,8 @@ export function sanitizeProfile(raw: any): PlayerProfile {
     return { ...DEFAULT_GUEST_PROFILE, id: `usr_${Math.random().toString(36).substring(2, 7)}` };
   }
 
-  const isAdmin =
-    Boolean(raw.isAdmin) ||
-    raw.id === 'admin_tienduc' ||
-    (typeof raw.username === 'string' &&
-      (raw.username.toLowerCase().includes('tiến đức') ||
-        raw.username.toLowerCase().includes('tien duc')));
+  // This local profile is cosmetic. A nickname never selects the author's profile.
+  const isAdmin = raw.id === 'admin_tienduc' && raw.isAdmin === true;
 
   if (isAdmin) {
     return {
@@ -109,10 +105,10 @@ export function sanitizeProfile(raw: any): PlayerProfile {
       puzzle: Number(raw.ratings?.puzzle) || 700,
     },
     stats: {
-      wins: Number(raw.stats?.wins) ?? 0,
-      losses: Number(raw.stats?.losses) ?? 0,
-      draws: Number(raw.stats?.draws) ?? 0,
-      totalGames: Number(raw.stats?.totalGames) ?? 0,
+      wins: Number(raw.stats?.wins) || 0,
+      losses: Number(raw.stats?.losses) || 0,
+      draws: Number(raw.stats?.draws) || 0,
+      totalGames: Number(raw.stats?.totalGames) || 0,
     },
   };
 }

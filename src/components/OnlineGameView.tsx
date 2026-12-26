@@ -1,5 +1,6 @@
+import { LocalBoard } from './LocalBoard';
 import React, { useState, useEffect, useMemo } from 'react';
-import { Chess, type Square } from 'chess.js';
+import type { Square } from 'chess.js';
 import type { PieceType, TimeControlKey, PlayerProfile } from '../types';
 import { replay } from '../utils/replay';
 import { useOnline } from '../hooks/useOnline';
@@ -9,56 +10,30 @@ import { ChessClock } from './ChessClock';
 import { MoveHistory } from './MoveHistory';
 import { recordMatch } from '../utils/historyStorage';
 import {
-  Zap,
-  Flame,
-  Clock,
-  Link,
+  ArrowRight, Bot, Copy, Shuffle,
   Users,
   Flag,
   Handshake,
   Send,
   MessageSquare,
-  AlertTriangle,
   RotateCw,
   Trophy,
 } from 'lucide-react';
 
 interface OnlineGameViewProps {
+  onPlayBot: () => void;
   username: string;
   ratings: PlayerProfile['ratings'];
   onEloUpdate?: (category: string, newRating: number, stat: 'wins' | 'losses' | 'draws') => void;
 }
 
-function Warmup() {
-  const [board, setBoard] = useState(() => replay(['e4','e5','Bc4','Nc6','Qh5','Nf6']));
-  const [note, setNote] = useState('Trắng đi trước');
-  const won = board.isCheckmate();
-  return <section className="warm">
-    <div className="warmtitle"><span><Zap size={17}/> Khởi động</span><small>Chiếu hết trong 1 nước</small></div>
-    <ChessBoard game={board} disabled={won} onMove={(from,to) => {
-      const next = new Chess(board.fen());
-      next.move({from,to});
-      if (!next.isCheckmate()) { setNote('Chưa chiếu hết. Thử lại nhé!'); return false; }
-      setBoard(next);
-      setNote('Chính xác! Qxf7#');
-      return true;
-    }}/>
-    <div className="warmfoot"><span aria-live="polite">{note}</span>
-      <button onClick={() => {
-        if (won) { setBoard(replay(['e4','e5','Bc4','Nc6','Qh5','Nf6'])); setNote('Trắng đi trước'); }
-        else setNote('Hậu và tượng cùng nhắm vào f7.');
-      }}>{won ? 'Chơi lại' : 'Gợi ý'}</button>
-    </div>
-  </section>;
-}
-
 export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
-  username,
+  onPlayBot, username,
   ratings,
   onEloUpdate,
 }) => {
   const {
-    room, clear, command, error, isSearchingPool, connectionType, pingMs,
+    room, clear, command, error, isSearchingPool, pingMs,
     isConnected, isChecking, checkConnection, whiteTimeMs, blackTimeMs,
   } = useOnline();
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControlKey>('3+0');
@@ -72,6 +47,11 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
   const game = useMemo(() => replay(room?.moves || []), [room?.roomId, room?.moves.length]);
   const lastMove = useMemo(() => game.history({ verbose: true }).at(-1) || null, [game]);
   const chatMessages = room?.chatMessages || [];
+  const messages = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = messages.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [room?.chatMessages]);
   const result = room?.gameOverResult;
   const gameOverResult = result && {
     ...result,
@@ -89,7 +69,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
     const change = myColor === 'w' ? result.eloChanges.white : result.eloChanges.black;
     game.setHeader('White', room.whitePlayer.username);
     game.setHeader('Black', room.blackPlayer!.username);
-    game.setHeader('Event', 'OpenChess ' + room.timeControl);
+    game.setHeader('Event', 'chesshehee ' + room.timeControl);
     game.setHeader('Result', result.winner === 'draw' ? '1/2-1/2' : result.winner === 'w' ? '1-0' : '0-1');
     recordMatch({
       gameMode: 'online', timeControl: room.timeControl + ' Online',
@@ -124,151 +104,85 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
   const handleAcceptDraw = () => roomAction('accept-draw');
   const handleSendChat = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (chatInput.trim() && await roomAction('chat', { text: chatInput })) setChatInput('');
+    if (chatInput.trim() && await roomAction('chat', { text: chatInput })) setChatInput(current => current === chatInput ? '' : current);
   };
 
-  const handleCopyInviteLink = () => {
+  const [random, setRandom] = useState(false);
+  const [copied, setCopied] = useState('');
+  const [local, setLocal] = useState(false);
+  const handleCopyInviteLink = async () => {
     if (!createdRoomCode) return;
-    const url = `${window.location.origin}/?room=${createdRoomCode}`;
-    navigator.clipboard.writeText(url);
-    alert(`Đã sao chép link mời: ${url}\nMã phòng: ${createdRoomCode}`);
+    try {
+      await navigator.clipboard.writeText(location.origin + '/?room=' + createdRoomCode);
+      setCopied('Đã sao chép link mời.');
+    } catch {
+      setCopied('Không sao chép được. Bạn có thể gửi mã phòng ở trên.');
+    }
   };
+  useEffect(() => setCopied(''), [createdRoomCode]);
+  useEffect(() => {
+    if (!room?.yourColor || room.status !== 'in_progress') return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [room?.status, room?.yourColor]);
 
-  // If no active session, show the Lobby (Matchmaking + Room creation)
   if (!activeSession) {
-    return (
-      <div className="lobby">
-        <Warmup/>
-        <section className="games">
-          <div className="live"><i style={{background:isConnected?'#67e4bd':'#ef9960'}}/>{isConnected ? 'Trực tuyến' : 'Đang kết nối'} · {pingMs} ms <button aria-label="Kiểm tra kết nối" disabled={isChecking} onClick={checkConnection}><RotateCw size={13}/></button></div>
-          <h1>Tìm đối thủ</h1>
-          <p>Chọn thời gian để ghép trận ngay.</p>
-          {error && <p role="alert" className="text-red-300">{error}</p>}
-        {/* Searching Pool Overlay */}
-        {isSearchingPool && (
-          <div className="bg-stone-900 border border-amber-500/50 p-6 rounded-xl flex flex-col items-center text-center gap-3 shadow-xl animate-fade-in">
-            <div className="w-12 h-12 rounded-full border-4 border-amber-500 border-t-transparent animate-spin flex items-center justify-center text-amber-500" />
-            <h3 className="text-base font-bold text-stone-100">
-              Đang tìm kiếm đối thủ xứng tầm...
-            </h3>
-            <p className="text-xs text-stone-400 max-w-sm">
-              Hệ thống đang ghép cặp người chơi cùng thể thức {selectedTimeControl}.
-            </p>
-            <button
-              onClick={handleCancelPool}
-              className="mt-2 px-5 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
-            >
-              Hủy tìm trận
-            </button>
+    return <div className={'lobby' + (local ? ' showboard' : '')}>
+      <button className="mobile-switch" onClick={() => setLocal(!local)}>
+        {local ? '← Về sảnh chơi' : 'Hai người chơi chung máy'} <ArrowRight size={16}/>
+      </button>
+      <LocalBoard/>
+      <section className="games">
+        <div className="greeting">
+          <h1>Làm ván<br/><em>cờ nhé?</em></h1>
+          <img src="/buddies.svg" alt=""/>
+        </div>
+        {error && <p role="alert" className="problem">{error}</p>}
+        {isSearchingPool ? <div className="waiting" role="status">
+          <h2>Đang tìm người chơi {selectedTimeControl}…</h2>
+          <p>Chưa có ai? Thử rủ một người bạn hoặc chơi với máy.</p>
+          <button className="play" onClick={handleCancelPool}>Hủy tìm trận</button>
+        </div> : createdRoomCode ? <div className="waiting">
+          <h2>Gửi mã này cho bạn nhé</h2>
+          <strong>{createdRoomCode}</strong>
+          <p>Phòng {room.timeControl} · Đang chờ người thứ hai</p>
+          <button className="play" onClick={handleCopyInviteLink}><Copy size={18}/> Sao chép link mời</button>
+          <small role="status">{copied}</small>
+          <button onClick={() => roomAction('cancel')}>Hủy phòng</button>
+        </div> : <>
+          <div className="modes">
+            <button aria-pressed={!random} onClick={() => setRandom(false)}><Users/>Rủ bạn</button>
+            <button aria-pressed={random} onClick={() => setRandom(true)}><Shuffle/>Ghép trận</button>
           </div>
-        )}
-
-        {/* Room Created Modal / Box */}
-        {createdRoomCode && (
-          <div className="bg-stone-900 border border-emerald-500/60 p-6 rounded-xl flex flex-col items-center text-center gap-3.5 shadow-xl animate-fade-in">
-            <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-              <Users className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-stone-100">
-                Phòng thi đấu riêng đã sẵn sàng!
-              </h3>
-              <p className="text-xs text-stone-400 mt-1">
-                Chia sẻ mã phòng hoặc link này cho đối thủ để họ tham gia bàn cờ:
-              </p>
-            </div>
-            <div className="flex items-center gap-3 bg-stone-950 border border-emerald-500/40 px-5 py-2.5 rounded-xl font-mono text-2xl font-black text-amber-400 tracking-widest shadow-inner">
-              {createdRoomCode}
-            </div>
-
-            <div className="flex items-center gap-2 text-xs text-emerald-400/90 font-mono py-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-              <span>Đang lắng nghe đối thủ tham gia vào phòng...</span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
-              <button
-                onClick={handleCopyInviteLink}
-                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold rounded-lg text-xs flex items-center gap-1.5 transition cursor-pointer shadow-md"
-              >
-                <Link className="w-3.5 h-3.5" />
-                Sao chép link mời
-              </button>
-              <button
-                onClick={() => roomAction('cancel')}
-                className="px-4 py-2 bg-stone-800 hover:bg-stone-700 text-stone-300 rounded-lg text-xs transition cursor-pointer"
-              >
-                Hủy / Đóng
-              </button>
-            </div>
-          </div>
-        )}
-
+          <h2>Thời gian mỗi bên</h2>
           <div className="quick">
-            {TIME_CONTROLS.map(tc => {
-              const Icon = tc.category === 'Bullet' ? Zap : tc.category === 'Blitz' ? Flame : Clock;
-              return <button key={tc.key} disabled={isSearchingPool || !!createdRoomCode} onClick={() => handleJoinPool(tc.key)}>
-                <Icon size={18} className={tc.category}/><b>{tc.key}</b><span>{tc.category}</span>
+            {TIME_CONTROLS.map(({key}) => {
+              const [min,sec] = key.split('+');
+              return <button key={key} aria-pressed={key===selectedTimeControl}
+                onClick={() => setSelectedTimeControl(key)}>
+                {min} phút{sec !== '0' && <span> + {sec}s</span>}
               </button>;
             })}
           </div>
-          <div className="private">
-          {/* Create Room */}
-          <div className="bg-stone-900 border border-stone-800 rounded-xl p-5 flex flex-col gap-3">
-            <h3 className="text-sm font-bold text-stone-200 flex items-center gap-2">
-              <Users className="w-4 h-4 text-amber-400" />
-              Mời bạn bè
-            </h3>
-            <div className="flex gap-2 mt-auto">
-              <select
-                aria-label="Thời gian phòng riêng" value={selectedTimeControl}
-                onChange={(e) => setSelectedTimeControl(e.target.value as TimeControlKey)}
-                className="bg-stone-950 border border-stone-700 text-stone-200 text-xs rounded-lg px-3 py-2 outline-hidden"
-              >
-                {TIME_CONTROLS.map((tc) => (
-                  <option key={tc.key} value={tc.key}>
-                    {tc.label}
-                  </option>
-                ))}
-              </select>
-              <button
-                disabled={!!createdRoomCode || isSearchingPool}
-                onClick={() => handleCreateRoom(selectedTimeControl)}
-                className="flex-1 py-2 px-4 bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold rounded-lg text-xs transition cursor-pointer"
-              >
-                Tạo phòng ngay
-              </button>
-            </div>
-          </div>
-
-          {/* Join Room by Code */}
-          <div className="bg-stone-900 border border-stone-800 rounded-xl p-5 flex flex-col gap-3">
-            <h3 className="text-sm font-bold text-stone-200 flex items-center gap-2">
-              <Link className="w-4 h-4 text-amber-400" />
-              Nhập mã phòng
-            </h3>
-            <div className="flex gap-2 mt-auto">
-              <input
-                type="text"
-                placeholder="Ví dụ: AB12CD"
-                value={inputRoomCode}
-                onChange={(e) => setInputRoomCode(e.target.value.toUpperCase())}
-                maxLength={6} aria-label="Mã phòng" onKeyDown={e => { if (e.key === "Enter" && !createdRoomCode && !isSearchingPool) handleJoinByCode(); }}
-                className="flex-1 bg-stone-950 border border-stone-700 text-stone-100 placeholder-stone-600 text-xs rounded-lg px-3 py-2 font-mono uppercase outline-hidden focus:border-amber-500"
-              />
-              <button
-                disabled={!!createdRoomCode || isSearchingPool}
-                onClick={handleJoinByCode}
-                className="py-2 px-4 bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold rounded-lg text-xs transition cursor-pointer"
-              >
-                Vào phòng
-              </button>
-            </div>
-          </div>
-        </div>
-        </section>
-      </div>
-    );
+          <button className="play" disabled={!isConnected} onClick={() => random ? handleJoinPool(selectedTimeControl) : handleCreateRoom(selectedTimeControl)}>
+            {random ? 'Tìm đối thủ' : 'Tạo phòng mời bạn'} <ArrowRight size={20}/>
+          </button>
+          {!random && <form className="join" onSubmit={e => {e.preventDefault();handleJoinByCode();}}>
+            <input aria-label="Mã phòng" placeholder="Nhập mã phòng" value={inputRoomCode}
+              onChange={e => setInputRoomCode(e.target.value.trim().toUpperCase())} maxLength={6} required/>
+            <button disabled={!isConnected || inputRoomCode.length !== 6}>Vào phòng</button>
+          </form>}
+          <button className="solo" onClick={onPlayBot}><Bot/>Chơi với máy</button>
+        </>}
+        {!isConnected && <button className="retry" onClick={checkConnection} disabled={isChecking}>
+          <RotateCw size={15}/> {isChecking ? 'Đang kết nối…' : 'Mất kết nối. Thử lại'}
+        </button>}
+      </section>
+    </div>;
   }
 
   // Active Online Game Interface
@@ -278,6 +192,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
   return (
     <div className="flex flex-col max-w-7xl mx-auto w-full gap-4">
       {error && <p role="alert" className="text-red-300">{error}</p>}
+      {!isConnected && <p role="status" className="problem">Mất kết nối. Đồng hồ vẫn chạy. Giữ tab này mở để tự kết nối lại.</p>}
       {spectator && <p className="text-amber-300">Đang xem ván đấu</p>}
       {/* Active Game Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-xs">
@@ -299,7 +214,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
 
         <div className="flex items-center gap-3">
           <span className="text-stone-400 font-mono text-[11px] hidden sm:inline">
-            {connectionType === 'ws' ? '⚡ WebSocket Live' : '🔄 HTTP Sync'}
+            {isConnected ? 'Đã kết nối' : 'Đang kết nối lại'}
             {pingMs > 0 && ` (${pingMs}ms)`}
           </span>
           <button
@@ -333,7 +248,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           game={game}
           orientation={myColor}
           onMove={handlePlayerMove}
-          disabled={spectator || game.turn() !== myColor || Boolean(gameOverResult)}
+          disabled={!isConnected || spectator || game.turn() !== myColor || Boolean(gameOverResult)}
           lastMove={lastMove}
         />
 
@@ -403,13 +318,13 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
         <div className="bg-stone-900 border border-stone-800 rounded-lg flex flex-col h-56 overflow-hidden">
           <div className="px-3 py-2 bg-stone-950/80 border-b border-stone-800 flex items-center gap-1.5 text-xs text-stone-400 font-semibold">
             <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
-            Trò chuyện trực tiếp (Chat phòng)
+            Trò chuyện
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs">
+          <div ref={messages} aria-live="polite" className="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs">
             {chatMessages.length === 0 ? (
               <div className="text-stone-500 text-center py-4 italic text-[11px]">
-                Gửi lời chào hoặc tin nhắn văn minh đến đối thủ...
+                Chào đối thủ một tiếng nhé!
               </div>
             ) : (
               chatMessages.map((msg, i) => (
@@ -417,7 +332,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
                   <span className="text-[10px] text-stone-500 font-mono">
                     {msg.sender}:
                   </span>
-                  <span className="text-stone-200 bg-stone-800/60 px-2 py-1 rounded inline-block">
+                  <span className="break-words text-stone-200 bg-stone-800/60 px-2 py-1 rounded inline-block">
                     {msg.text}
                   </span>
                 </div>
@@ -432,10 +347,10 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
               placeholder={spectator ? "Chỉ kỳ thủ được trò chuyện" : "Nhập tin nhắn..."}
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              className="flex-1 bg-stone-900 border border-stone-700 text-stone-100 text-xs px-2.5 py-1.5 rounded outline-hidden focus:border-amber-500"
+              className="min-w-0 flex-1 bg-stone-900 border border-stone-700 text-stone-100 text-xs px-2.5 py-1.5 rounded outline-hidden focus:border-amber-500"
             />
             <button
-              type="submit"
+              type="submit" disabled={spectator || !chatInput.trim()} aria-label="Gửi tin"
               className="p-1.5 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded transition cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />

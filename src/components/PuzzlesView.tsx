@@ -22,7 +22,11 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   userPuzzleElo,
   onPuzzleSolved,
 }) => {
-  const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(0);
+  const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(() => {
+    const next = INITIAL_PUZZLES.findIndex(item => !localStorage.getItem('chesshehee.solved.' + item.id));
+    return Math.max(0, next);
+  });
+  const [earned, setEarned] = useState(false);
   const puzzle = INITIAL_PUZZLES[currentPuzzleIndex];
 
   const [game, setGame] = useState(() => {
@@ -48,68 +52,42 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   };
 
   const handlePlayerMove = (from: Square, to: Square, promotion?: PieceType): boolean => {
-    if (status === 'completed' || status === 'wrong') return false;
-
-    try {
-      const expectedMove = puzzle.solutionMoves[solutionStep];
-      if (!expectedMove) return false;
-
-      // Try making the move on a temp board
-      const testGame = new Chess(game.fen());
-      const move = testGame.move({ from, to, promotion: promotion || 'q' });
-
-      if (!move) return false;
-
-      // Check if it matches expected move
-      const isCorrectMove = move.from === expectedMove.from && move.to === expectedMove.to;
-
-      if (isCorrectMove) {
-        // Execute player move
-        game.move({ from, to, promotion: promotion || 'q' });
-        setLastMove({ from, to });
-        const updatedGame = new Chess(game.fen());
-        setGame(updatedGame);
-
-        const nextStep = solutionStep + 1;
-        setSolutionStep(nextStep);
-
-        // If that was the final move in the puzzle
-        if (nextStep >= puzzle.solutionMoves.length) {
-          setStatus('completed');
-          setShowExplanation(true);
-          if (onPuzzleSolved) {
-            onPuzzleSolved(15);
-          }
-        } else {
-          // Play opponent's automatic response move if specified
-          const opponentMove = puzzle.solutionMoves[nextStep];
-          if (opponentMove) {
-            setTimeout(() => {
-              try {
-                updatedGame.move({
-                  from: opponentMove.from,
-                  to: opponentMove.to,
-                  promotion: 'q',
-                });
-                setLastMove({ from: opponentMove.from, to: opponentMove.to });
-                setGame(new Chess(updatedGame.fen()));
-                setSolutionStep(nextStep + 1);
-              } catch (e) {
-                console.error('Opponent move error:', e);
-              }
-            }, 300);
-          }
-        }
-        return true;
-      } else {
-        // Incorrect move
-        setStatus('wrong');
-        return false;
-      }
-    } catch {
+    if (status !== 'playing' || game.turn() !== puzzle.turnToMove) return false;
+    const next = new Chess(game.fen());
+    const played = next.move({ from, to, promotion: promotion || 'q' });
+    if (played.san !== puzzle.solutionMoves[solutionStep]?.san && !next.isCheckmate()) {
+      setStatus('wrong');
       return false;
     }
+    setLastMove({from, to});
+    setGame(next);
+    setSolutionStep(solutionStep + 1);
+    if (next.isCheckmate()) {
+      setStatus('completed');
+      setShowExplanation(true);
+      const key = 'chesshehee.solved.' + puzzle.id;
+      const first = !localStorage.getItem(key);
+      setEarned(first);
+      if (first) {
+        localStorage.setItem(key, 'yes');
+        onPuzzleSolved?.(15);
+      }
+    } else setStatus('correct');
+    return true;
   };
+
+  React.useEffect(() => {
+    if (status !== 'correct') return;
+    const timer = setTimeout(() => {
+      const next = new Chess(game.fen());
+      const reply = next.move(puzzle.solutionMoves[solutionStep].san);
+      setGame(next);
+      setLastMove({ from: reply.from, to: reply.to });
+      setSolutionStep(solutionStep + 1);
+      setStatus('playing');
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [puzzle, game, solutionStep, status]);
 
   const handleNextPuzzle = () => {
     const nextIdx = (currentPuzzleIndex + 1) % INITIAL_PUZZLES.length;
@@ -118,7 +96,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   };
 
   const handleRetry = () => {
-    resetPuzzle(currentPuzzleIndex);
+    setStatus('playing');
   };
 
   return (
@@ -139,7 +117,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
           <span className="text-stone-400">
             Lượt:{' '}
             <strong className="text-stone-200">
-              {puzzle.turnToMove === 'w' ? 'Quân Trắng đi' : 'Quân Đen đi'}
+              {status === 'completed' ? 'Xong' : game.turn() === 'w' ? 'Trắng' : 'Đen'}
             </strong>
           </span>
         </div>
@@ -149,7 +127,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
           game={game}
           orientation={puzzle.turnToMove}
           onMove={handlePlayerMove}
-          disabled={status === 'completed'}
+          disabled={status !== 'playing'}
           lastMove={lastMove}
         />
       </div>
@@ -163,7 +141,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
               <Trophy className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xs text-stone-400">Điểm Puzzle Elo</div>
+              <div className="text-xs text-stone-400">Điểm đố vui</div>
               <div className="text-lg font-bold font-mono text-stone-100">
                 {userPuzzleElo}
               </div>
@@ -199,7 +177,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
               <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
               <div>
                 <strong className="block font-bold">Chưa chính xác!</strong>
-                Nước đi này chưa tối ưu hoặc để lộ sơ hở. Hãy thử lại phương án khác!
+                Thử tìm một cách chiếu khác nhé.
               </div>
             </div>
           )}
@@ -208,8 +186,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
             <div className="p-3 bg-emerald-950/60 border border-emerald-800/60 rounded-lg text-xs text-emerald-300 flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div>
-                <strong className="block font-bold">Xuất sắc! Đã giải thành công (+15 Elo)</strong>
-                Bạn đã hoàn thành chính xác chuỗi nước đi chiến thuật.
+                <strong className="block font-bold">{earned ? 'Đúng rồi! +15 điểm' : 'Đúng rồi!'}</strong>
+                {earned ? "Bạn đã chiếu hết." : "Mỗi câu đố chỉ cộng điểm lần đầu."}
               </div>
             </div>
           )}
@@ -230,7 +208,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
             <div className="p-3 bg-stone-950 border border-stone-800 rounded-lg text-xs text-stone-300 flex items-start gap-2">
               <HelpCircle className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
               <div>
-                <strong className="block font-bold text-stone-200">Phân tích chuyên sâu:</strong>
+                <strong className="block font-bold text-stone-200">Vì sao chiếu hết?</strong>
                 {puzzle.explanation}
               </div>
             </div>
@@ -243,7 +221,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                 onClick={handleRetry}
                 className="w-full py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
               >
-                Thử lại nước cờ
+                Thử lại
               </button>
             )}
 

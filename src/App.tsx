@@ -1,5 +1,5 @@
 import { Menu, X, Newspaper, Code2, ChevronRight } from 'lucide-react';
-import { ChessPieceIcon } from './components/ChessPieces';
+import { Moon, Sun, ChevronDown } from 'lucide-react';
 import { readMoves } from './utils/replay';
 import React, { useState, useEffect } from 'react';
 import { PlayerProfile, FriendItem, TimeControlKey, ChessOpening, MatchHistoryItem } from './types';
@@ -49,6 +49,10 @@ export default function App() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isThemesModalOpen, setIsThemesModalOpen] = useState(false);
   const [bgTheme, setBgTheme] = useState<BackgroundTheme>('subtle-grid');
+  const [practice, setPractice] = useState<ChessOpening>();
+  useEffect(() => {
+    if (currentTab !== 'ai') setPractice(undefined);
+  }, [currentTab]);
   const [challengeAdminTrigger, setChallengeAdminTrigger] = useState(false);
 
   // Moves to analyze when navigating from match history or opening
@@ -136,19 +140,21 @@ export default function App() {
     const moves = readMoves(match.pgn);
     if (!moves.length) return alert('Ván này chưa có biên bản hợp lệ.');
     setAnalysisMoves(moves);
-    setAnalysisWhite(match.myColor === 'w' ? profile.username : match.opponentName);
-    setAnalysisBlack(match.myColor === 'b' ? profile.username : match.opponentName);
+    setAnalysisWhite(match.gameMode === 'otb' ? 'Trắng' : match.myColor === 'w' ? profile.username : match.opponentName);
+    setAnalysisBlack(match.gameMode === 'otb' ? 'Đen' : match.myColor === 'b' ? profile.username : match.opponentName);
     setCurrentTab('analysis');
   };
 
   const handlePracticeOpeningWithAi = (opening: ChessOpening) => {
+    setPractice(opening);
     setChallengeAdminTrigger(false);
     setCurrentTab('ai');
   };
 
+  const [dark, setDark] = useState(() => localStorage.getItem('chesshehee.dark') === 'yes');
   const [menu, setMenu] = useState(false);
   const sections = [
-    ['Thi đấu', [['online','Chơi online',Swords],['ai','Đấu máy AI',Bot],['friends','Bạn bè',Users]]],
+    ['Thi đấu', [['online','Chơi cờ',Swords],['ai','Chơi với máy',Bot],['friends','Bạn bè',Users]]],
     ['Luyện tập', [['puzzles','Bài tập',Puzzle],['openings','Khai cuộc',BookOpen],['analysis','Phân tích',BrainCircuit]]],
     ['Khám phá', [['history','Lịch sử',History],['leaderboard','Xếp hạng',Trophy],['news','Tin tức',Newspaper],['admin','Tác giả',Crown],['architecture','Kiến trúc',Code2]]],
   ] as const;
@@ -158,6 +164,8 @@ export default function App() {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   const navigate = (tab: typeof currentTab) => {
+    if (tab !== currentTab && currentTab === 'online' && sessionStorage.getItem('openchess.room') &&
+        !confirm('Phòng vẫn mở và đồng hồ vẫn chạy nếu trận đã bắt đầu. Bạn muốn chuyển trang?')) return;
     setMenu(false);
     setChallengeAdminTrigger(false);
     setCurrentTab(tab);
@@ -165,8 +173,8 @@ export default function App() {
   };
 
   return (
-    <div className="club min-h-screen text-stone-100 flex flex-col">
-      <AmbientBackground theme={bgTheme} />
+    <div className={'club min-h-screen text-stone-100 flex flex-col' + (dark ? ' night' : '')}>
+      {bgTheme !== 'subtle-grid' && <AmbientBackground theme={bgTheme} />}
       {/* Màn hình chờ & Đăng nhập (Splash Login Screen with Motion Background) */}
       {showSplash && (
         <SplashScreen
@@ -181,31 +189,47 @@ export default function App() {
         />
       )}
 
-      {menu && <button aria-label="Đóng menu" className="fixed inset-0 bg-black/60 z-40" onClick={() => setMenu(false)}/>}
-      <aside className={'rail ' + (menu ? 'opened' : '')}>
-        <button className="wordmark" onClick={() => navigate('online')}><ChessPieceIcon type="n" color="w" className="size-10"/>Open<span>Chess</span></button>
-        {sections.map(([heading,items]) => <nav key={heading} aria-label={heading}>
-          <h2>{heading}</h2>
-          {items.map(([tab,label,Icon]) => <button key={tab} aria-current={tab===currentTab ? 'page' : undefined} onClick={() => navigate(tab)}>
-            <Icon size={18}/>{label}{tab===currentTab && <ChevronRight size={15} className="ml-auto"/>}
-          </button>)}
-        </nav>)}
-        <button className="login" onClick={() => {setMenu(false);setShowSplash(true)}}><LogIn size={17}/>Đổi hồ sơ</button>
-      </aside>
       <header className="clubbar">
-        <button className="hamburger" aria-label="Menu" onClick={() => setMenu(true)}><Menu/></button>
-        <strong>{sections.flatMap(([,items]) => [...items]).find(item => item[0]===currentTab)?.[1]}</strong>
-        <button className="ml-auto" title="Giao diện bàn cờ" onClick={() => setIsThemesModalOpen(true)}><Palette size={19}/></button>
-        <button className="clubuser" onClick={() => setIsProfileOpen(true)}>
-          <span>{profile.username.slice(0,1)}</span>
-          <div>{profile.username}<small>{profile.ratings.blitz} Elo · Blitz</small></div>
+        <button className="wordmark" onClick={() => navigate('online')}><img alt="" src="/rook.svg"/>chesshehee</button>
+        <nav className="direct" aria-label="Chính">
+          {(['online','ai','puzzles','history'] as const).map(tab =>
+            <button key={tab} aria-current={tab===currentTab ? 'page' : undefined} onClick={() => navigate(tab)}>
+              {{online:'Chơi cờ', ai:'Chơi với máy', puzzles:'Đố vui', history:'Lịch sử'}[tab]}
+            </button>)}
+        </nav>
+        <button className="extras" aria-expanded={menu} aria-label="Menu" onClick={() => setMenu(!menu)}>
+          <span>Thêm <ChevronDown size={15}/></span><Menu size={23}/>
         </button>
+        <div className="preferences">
+          <button title="Màu bàn cờ" onClick={() => setIsThemesModalOpen(true)}><Palette size={20}/></button>
+          <button title={dark ? 'Bật nền sáng' : 'Bật nền tối'} onClick={() => {
+            setDark(!dark);
+            localStorage.setItem('chesshehee.dark', dark ? 'no' : 'yes');
+          }}>{dark ? <Sun size={20}/> : <Moon size={20}/>}</button>
+          <button className="clubuser" title="Hồ sơ" onClick={() => setIsProfileOpen(true)}>
+            <span>{profile.username.slice(0,1)}</span><b>{profile.username}</b>
+          </button>
+        </div>
       </header>
+      {menu && <>
+        <button aria-label="Đóng menu" className="fixed inset-0 bg-black/35 z-40" onClick={() => setMenu(false)}/>
+        <aside className="rail">
+          <div><b>chesshehee</b><button aria-label="Đóng" onClick={() => setMenu(false)}><X size={20}/></button></div>
+          {sections.map(([heading,items]) => <nav key={heading} aria-label={heading}>
+            <h2>{heading}</h2>
+            {items.map(([tab,label,Icon]) => <button key={tab} aria-current={tab===currentTab ? 'page' : undefined} onClick={() => navigate(tab)}>
+              <Icon size={17}/>{label}
+            </button>)}
+          </nav>)}
+          <button className="login" onClick={() => {setMenu(false);setShowSplash(true)}}><User size={17}/>Đổi biệt danh</button>
+        </aside>
+      </>}
       {/* Main View Area */}
-      <main className="flex-1 p-3 sm:p-6 flex flex-col items-center justify-center relative z-10">
+      <main data-page={currentTab} className="flex-1 p-3 sm:p-6 flex flex-col items-center justify-center relative z-10">
         <React.Suspense fallback={<p role="status">Đang tải…</p>}>
         {currentTab === 'online' && (
           <OnlineGameView
+            onPlayBot={() => navigate('ai')}
             username={profile.username}
             ratings={profile.ratings}
             onEloUpdate={handleEloUpdate}
@@ -214,6 +238,7 @@ export default function App() {
 
         {currentTab === 'ai' && (
           <AiGameView
+            opening={practice}
             userElo={profile.ratings?.blitz ?? 1520}
             initialOpponentIsAdmin={challengeAdminTrigger}
           />
@@ -296,7 +321,7 @@ export default function App() {
       {/* Footer with Theme Selector & Credits */}
       <footer className="py-3 px-4 border-t border-stone-800/80 bg-[#161512]/90 backdrop-blur-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-stone-500 font-mono relative z-10">
         <div className="flex items-center gap-2">
-          <span>OpenChess · Tiến Đức</span>
+          <span>chesshehee · Tiến Đức làm cho vui</span>
         </div>
 
         {/* Ambient Theme Selector & Quick Theme Modal Trigger */}
@@ -306,7 +331,7 @@ export default function App() {
             className="flex items-center gap-1 text-amber-400 hover:text-amber-300 transition cursor-pointer"
           >
             <Palette className="w-3.5 h-3.5" />
-            <span>5 Theme Bàn Cờ FIDE</span>
+            <span>Màu bàn cờ</span>
           </button>
 
           <span className="text-stone-700">|</span>

@@ -56,9 +56,10 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
     }
   };
 
-  const handleCopyFen = (match: MatchHistoryItem) => {
+  const handleCopyFen = async (match: MatchHistoryItem) => {
     const textToCopy = match.finalFen || `Match vs ${match.opponentName} (${match.timeControl}) - Result: ${match.result.toUpperCase()}`;
-    navigator.clipboard.writeText(textToCopy);
+    try { await navigator.clipboard.writeText(textToCopy); }
+    catch { window.prompt('Sao chép thông tin ván cờ', textToCopy); return; }
     setCopiedId(match.id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -102,10 +103,10 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
             </div>
             <div>
               <h1 className="text-lg sm:text-xl font-bold text-stone-100 flex items-center gap-2">
-                Lịch Sử Thi Đấu & Nhật Ký Ván Cờ
+                Lịch sử ván cờ
               </h1>
               <p className="text-xs text-stone-400">
-                Lưu trữ toàn bộ các trận đấu Online, đấu Máy AI và đấu Trực tiếp kèm theo đồng hồ FIDE.
+                Các ván đã chơi trên trình duyệt này. Ván chơi chung máy tính từ phía Trắng.
               </p>
             </div>
           </div>
@@ -176,8 +177,8 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
             { key: 'loss', label: 'Thất bại' },
             { key: 'draw', label: 'Hòa cờ' },
             { key: 'online', label: 'Đấu Online' },
-            { key: 'ai', label: 'Đấu Máy AI' },
-            { key: 'otb', label: 'Tại bàn (OTB)' },
+            { key: 'ai', label: 'Với máy' },
+            { key: 'otb', label: 'Chung máy' },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -204,7 +205,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
             Chưa có ván đấu nào trong mục này
           </h3>
           <p className="text-xs text-stone-500 max-w-sm">
-            Sau khi hoàn thành bất kỳ trận đấu nào (Online, Máy AI hoặc Tại bàn có đồng hồ), kết quả sẽ tự động lưu lại tại đây.
+            Chơi xong một ván, bạn có thể quay lại đây để xem các nước đã đi.
           </p>
         </div>
       ) : (

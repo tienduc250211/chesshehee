@@ -287,7 +287,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
               <h1 className="text-xl font-bold text-stone-100 flex items-center gap-2">
                 Phân Tích Ván Cờ & Độ Chính Xác
                 <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 font-semibold">
-                  Đánh giá OpenChess
+                  Đánh giá chesshehee
                 </span>
               </h1>
               <p className="text-xs text-stone-400 mt-0.5">
