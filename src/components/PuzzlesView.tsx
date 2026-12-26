@@ -104,7 +104,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
       {/* Board Column */}
       <div className="flex flex-col items-center gap-3 w-full lg:w-auto">
         {/* Status indicator bar */}
-        <div className="w-[min(90vw,560px)] flex items-center justify-between px-4 py-2.5 bg-stone-900 border border-stone-800 rounded-lg text-xs">
+        <div className="w-full max-w-[560px] flex items-center justify-between px-4 py-2.5 bg-stone-900 border border-stone-800 rounded-lg text-xs">
           <div className="flex items-center gap-2">
             <span className="font-bold text-stone-200">
               Bài tập #{currentPuzzleIndex + 1}: {puzzle.title}

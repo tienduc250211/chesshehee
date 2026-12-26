@@ -42,16 +42,18 @@ Có thể sao chép `.env.example` thành `.env`. Biến PORT mặc định là 
 
 ## Tài khoản và chơi với bạn
 
-1. Mỗi người tạo tài khoản bằng tên người dùng, biệt danh và mật khẩu. Dùng đúng tên người dùng để tìm nhau.
+1. Mỗi người tạo tài khoản bằng tên người dùng (3–24 ký tự gồm chữ cái không dấu, số hoặc dấu gạch dưới) và mật khẩu (10–128 ký tự). Biệt danh không bắt buộc. Dùng tên người dùng để tìm nhau.
 2. Vào **Bạn bè**, gửi lời mời rồi chờ người kia đồng ý.
 3. Chọn thời gian và bấm **Mời chơi**. Khi người kia đồng ý, họ vào trận. Người gửi bấm **Vào bàn đang mở**.
-4. Nếu cả hai đăng nhập và mỗi bên đã có lượt đi, kết quả được ghi vào **Xếp hạng**. Elo bắt đầu ở 1.200 cho từng thể thức. Điểm và bạn bè đi theo tài khoản. Hồ sơ cá nhân hóa và lịch sử PGN vẫn nằm trên trình duyệt.
+4. Nếu cả hai đăng nhập và mỗi bên đã có lượt đi, kết quả được ghi vào **Xếp hạng**. Elo bắt đầu ở 1.200 cho từng thể thức. Điểm và bạn bè đi theo tài khoản. Cài đặt và lịch sử PGN nằm trên trình duyệt.
 
 Mỗi lời mời chơi có hiệu lực năm phút. Chưa có khôi phục mật khẩu qua email.
 
 ## Chạy trên máy chủ cho bạn bè
 
 Dùng một dịch vụ hỗ trợ Docker, HTTPS, WebSocket tại đường dẫn /ws và ổ đĩa bền vững. Gắn ổ đĩa vào /data và chọn cổng 3000. Dùng một bản chạy duy nhất để mọi người vào cùng phòng và cùng cơ sở dữ liệu. Sau khi triển khai, gửi URL HTTPS của dịch vụ cho bạn bè.
+
+Nếu bản Vercel chỉ chạy Vite và phát nội dung từ `dist/`, nó chỉ có frontend. Tài khoản, bạn bè, Elo và phòng online cần máy chủ Node của dự án trên cùng địa chỉ. Endpoint `/api/health` phải trả JSON khi triển khai đủ hai phần.
 
 Có thể chạy container trên một máy chủ bạn quản lý bằng các lệnh sau, rồi cấu hình HTTPS ở proxy phía trước ứng dụng.
 

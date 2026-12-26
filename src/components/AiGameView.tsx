@@ -16,14 +16,12 @@ import {
   Zap,
   Shield,
   Clock,
-  Crown,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 
 interface AiGameViewProps {
   userElo: number;
-  initialOpponentIsAdmin?: boolean;
   opening?: ChessOpening;
 }
 
@@ -31,14 +29,13 @@ export type AiTimeControl = 'infinite' | '1+0' | '3+0' | '3+2' | '5+0' | '10+0' 
 
 export const AiGameView: React.FC<AiGameViewProps> = ({
   userElo,
-  initialOpponentIsAdmin = false, opening,
+  opening,
 }) => {
   const [game, setGame] = useState(() => replay(opening?.moves || []));
   const [practice, setPractice] = useState(opening);
   const undoFloor = practice?.moves.length ?? 0;
   const [playerColor, setPlayerColor] = useState<PieceColor>(game.turn());
   const [aiLevel, setAiLevel] = useState<AiLevel>(3);
-  const [isBossMode, setIsBossMode] = useState<boolean>(initialOpponentIsAdmin);
   const [timeControl, setTimeControl] = useState<AiTimeControl>('3+2');
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [evalScore, setEvalScore] = useState<number | null>(0);
@@ -89,8 +86,8 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
       recordMatch({
         gameMode: 'ai',
         timeControl: timeControl === 'infinite' ? 'Không giới hạn' : timeControl,
-        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `chesshehee Cấp ${aiLevel}`,
-        opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
+        opponentName: `chesshehee Cấp ${aiLevel}`,
+        opponentElo: [800, 1200, 1600, 1900, 2300][aiLevel - 1],
         myColor: playerColor,
         result: isWin ? 'win' : 'loss',
         reason,
@@ -102,13 +99,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
 
       setGameOverInfo({
         title: isWin ? 'Bạn thắng!' : 'Chiếu hết! Bạn đã thua.',
-        subtitle: isWin
-          ? isBossMode
-            ? 'Bạn thắng Đức rồi!'
-            : `Bạn đã đánh bại chesshehee AI Cấp độ ${aiLevel}!`
-          : isBossMode
-          ? 'Đức đã chiếu hết.'
-          : 'Máy tính đã chiếu hết thành công.',
+        subtitle: isWin ? 'Bạn đã chiếu hết.' : 'Máy đã chiếu hết.',
         isWin,
       });
     } else if (g.isDraw()) {
@@ -122,8 +113,8 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
       recordMatch({
         gameMode: 'ai',
         timeControl: timeControl === 'infinite' ? 'Không giới hạn' : timeControl,
-        opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : `chesshehee Cấp ${aiLevel}`,
-        opponentElo: isBossMode ? 2950 : [800, 1200, 1600, 1900, 2300][aiLevel - 1],
+        opponentName: `chesshehee Cấp ${aiLevel}`,
+        opponentElo: [800, 1200, 1600, 1900, 2300][aiLevel - 1],
         myColor: playerColor,
         result: 'draw',
         reason,
@@ -139,7 +130,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
         isWin: false,
       });
     }
-  }, [aiLevel, isBossMode, playerColor, timeControl]);
+  }, [aiLevel, playerColor, timeControl]);
 
   // Always settle a move against the clock before crediting the increment.
   const tick = useCallback((moving = false) => {
@@ -158,7 +149,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
       const reason = isWin ? 'Máy hết giờ.' : 'Bạn đã hết giờ.';
       game.setHeader('Result', side === 'w' ? '0-1' : '1-0');
       recordMatch({
-        gameMode: 'ai', timeControl, opponentName: isBossMode ? 'Tiến Đức VIP Pro (GM)' : 'chesshehee cấp ' + aiLevel,
+        gameMode: 'ai', timeControl, opponentName: 'chesshehee cấp ' + aiLevel,
         myColor: playerColor, result: isWin ? 'win' : 'loss', reason,
         movesCount: Math.ceil(game.history().length / 2), pgn: game.pgn(), finalFen: game.fen(),
       });
@@ -175,7 +166,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     }
     update(clocks.current[side]);
     return true;
-  }, [timeControl, game, gameStarted, playerColor, aiLevel, isBossMode, getTimeControlConfig]);
+  }, [timeControl, game, gameStarted, playerColor, aiLevel, getTimeControlConfig]);
 
   useEffect(() => {
     if (!gameStarted || timeControl === 'infinite' || gameOverInfo || game.isGameOver()) return;
@@ -206,9 +197,9 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
       setIsAiThinking(false);
       setGameOverInfo({ title: 'Không tải được máy chơi cờ', subtitle: 'Hãy thử mở ván mới.', isWin: false });
     };
-    worker.postMessage({ fen: game.fen(), level: isBossMode ? 5 : aiLevel });
+    worker.postMessage({ fen: game.fen(), level: aiLevel });
     return () => worker.terminate();
-  }, [game, gameOverInfo, playerColor, aiLevel, isBossMode, timeControl, getTimeControlConfig, checkGameOver, tick]);
+  }, [game, gameOverInfo, playerColor, aiLevel, timeControl, getTimeControlConfig, checkGameOver, tick]);
 
   // Handle Player Move
   const handlePlayerMove = (from: Square, to: Square, promotion?: PieceType): boolean => {
@@ -290,8 +281,8 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
     { level: 5 as AiLevel, name: 'Cấp 5 - Kiện tướng', elo: 2300, desc: 'Trừng phạt sai lầm tối đa' },
   ];
 
-  const opponentName = isBossMode ? 'Tiến Đức VIP Pro (GM)' : `chesshehee Cấp ${aiLevel}`;
-  const opponentElo = isBossMode ? 2950 : levelConfigs[aiLevel - 1].elo;
+  const opponentName = `chesshehee Cấp ${aiLevel}`;
+  const opponentElo = levelConfigs[aiLevel - 1].elo;
   const opponentColor: PieceColor = playerColor === 'w' ? 'b' : 'w';
 
   return (
@@ -300,7 +291,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
       <div className="flex flex-col items-center gap-3 w-full lg:w-auto">
         {practice && <strong className="text-amber-300">{practice.vietnameseName} · {practice.eco}</strong>}
         {/* Opponent Clock & Header */}
-        <div className="w-[min(90vw,560px)] flex flex-col gap-1.5">
+        <div className="w-full max-w-[560px] flex flex-col gap-1.5">
           {timeControl !== 'infinite' ? (
             <ChessClock
               timeMs={opponentColor === 'w' ? whiteTimeMs : blackTimeMs}
@@ -312,10 +303,8 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
           ) : (
             <div className="flex items-center justify-between px-3 py-2 bg-stone-900/90 border border-stone-800 rounded-lg text-xs">
               <div className="flex items-center gap-2.5">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center border ${
-                  isBossMode ? 'bg-amber-500/20 text-amber-400 border-amber-500/50' : 'bg-stone-800 text-stone-300 border-stone-700'
-                }`}>
-                  {isBossMode ? <Crown className="w-4 h-4 text-amber-400" /> : <Bot className="w-4 h-4 text-amber-400" />}
+                <div className="w-8 h-8 rounded-md flex items-center justify-center border bg-stone-800 border-stone-700">
+                  <Bot className="w-4 h-4 text-amber-400" />
                 </div>
                 <div>
                   <div className="font-semibold text-stone-200 flex items-center gap-1.5">
@@ -327,11 +316,9 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
                   <div className="text-[11px] text-stone-400">
                     {isAiThinking ? (
                       <span className="text-amber-400 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                         Đang tính toán nước đi...
                       </span>
-                    ) : isBossMode ? (
-                      <span className="text-amber-300">Máy cấp 5</span>
                     ) : (
                       <span>{levelConfigs[aiLevel - 1].desc}</span>
                     )}
@@ -361,7 +348,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
         />
 
         {/* Player Clock & Footer */}
-        <div className="w-[min(90vw,560px)] flex flex-col gap-1.5">
+        <div className="w-full max-w-[560px] flex flex-col gap-1.5">
           {timeControl !== 'infinite' ? (
             <ChessClock
               timeMs={playerColor === 'w' ? whiteTimeMs : blackTimeMs}
@@ -442,49 +429,19 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
             </select>
           </div>
 
-          {/* Opponent Selection (Boss Mode or AI Levels) */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs text-stone-300 font-semibold flex items-center justify-between">
-              <span>Đối thủ:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsBossMode((b) => !b);
-                  handleStartNewGame(playerColor, timeControl);
-                }}
-                className={`text-[10px] px-2 py-0.5 rounded font-bold transition flex items-center gap-1 cursor-pointer ${
-                  isBossMode
-                    ? 'bg-amber-500 text-stone-950 shadow-xs'
-                    : 'bg-stone-800 text-stone-400 hover:text-amber-300'
-                }`}
-              >
-                <Crown className="w-3 h-3" />
-                {isBossMode ? 'Đổi đối thủ' : 'Đấu với Đức'}
-              </button>
-            </label>
-
-            {isBossMode ? (
-              <div className="p-2.5 rounded-lg bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-transparent border border-amber-500/40 text-xs flex items-center gap-2.5">
-                <Crown className="w-5 h-5 text-amber-400 shrink-0" />
-                <div>
-                  <div className="font-bold text-amber-300">Tiến Đức VIP Pro (2950 Elo)</div>
-                  <div className="text-[10px] text-stone-400">Máy cấp 5</div>
-                </div>
-              </div>
-            ) : (
-              <select
-                value={aiLevel}
-                onChange={(e) => setAiLevel(Number(e.target.value) as AiLevel)}
-                className="w-full bg-stone-950 border border-stone-700 text-stone-200 text-xs rounded-md p-2 focus:ring-1 focus:ring-amber-500 outline-hidden"
-              >
-                {levelConfigs.map((cfg) => (
-                  <option key={cfg.level} value={cfg.level}>
-                    {cfg.name} ({cfg.elo} Elo)
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
+          <label className="flex flex-col gap-1.5 text-sm font-semibold">
+            Độ khó
+            <select
+              value={aiLevel}
+              onChange={e => {
+                setAiLevel(Number(e.target.value) as AiLevel);
+                handleStartNewGame(playerColor, timeControl);
+              }}
+              className="w-full bg-stone-950 border border-stone-700 text-stone-200 rounded-md p-2"
+            >
+              {levelConfigs.map(cfg => <option key={cfg.level} value={cfg.level}>{cfg.name}</option>)}
+            </select>
+          </label>
 
           {/* Color Selection */}
           <div className="flex flex-col gap-1.5">
@@ -542,7 +499,7 @@ export const AiGameView: React.FC<AiGameViewProps> = ({
 
       {/* Game Over Modal */}
       {gameOverInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <div className="bg-stone-900 border border-stone-700 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
             <div className={`w-14 h-14 mx-auto rounded-full flex items-center justify-center mb-4 ${
               gameOverInfo.isWin ? 'bg-amber-500/20 text-amber-400' : 'bg-stone-800 text-stone-400'

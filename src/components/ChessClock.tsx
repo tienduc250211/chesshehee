@@ -61,7 +61,7 @@ export const ChessClock: React.FC<ChessClockProps> = ({
         className={`font-mono text-lg sm:text-xl font-bold tracking-wider px-2 py-0.5 rounded transition-colors ${
           isActive
             ? isLowTime
-              ? 'bg-red-950 text-red-400 animate-pulse'
+              ? 'bg-red-950 text-red-400'
               : 'bg-stone-950 text-amber-400'
             : 'bg-stone-950/60 text-stone-400'
         }`}

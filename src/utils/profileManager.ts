@@ -1,40 +1,14 @@
 import { PlayerProfile } from '../types';
-import { getAvatarUrlById } from './avatarPresets';
-
-export const ADMIN_BASE_PROFILE: PlayerProfile = {
-  id: 'admin_tienduc',
-  username: 'Tiến Đức VIP Pro',
-  isAdmin: true,
-  title: 'GM 2950 • Quản Trị Viên Tối Cao',
-  avatarUrl: getAvatarUrlById('admin_tienduc'),
-  bio: 'Kỳ thủ số 1 Việt Nam • Sáng lập & Quản trị viên Tối cao chesshehee • Elo GM 2950',
-  country: 'Việt Nam',
-  flag: '🇻🇳',
-  playStyle: 'Tấn công bão táp & Bẫy chiến thuật',
-  ratings: {
-    bullet: 2980,
-    blitz: 2950,
-    rapid: 2920,
-    puzzle: 3120,
-  },
-  stats: {
-    wins: 1842,
-    losses: 48,
-    draws: 12,
-    totalGames: 1902,
-  },
-};
-
 export const DEFAULT_GUEST_PROFILE: PlayerProfile = {
   id: 'usr_guest',
   username: 'Kỳ thủ Việt',
   isAdmin: false,
-  title: 'Tân Thủ (Elo 700)',
-  avatarUrl: getAvatarUrlById('cyber_knight'),
+  title: 'Kỳ thủ',
+  avatarUrl: '',
   bio: 'Chơi vui là chính!',
   country: 'Việt Nam',
   flag: '🇻🇳',
-  playStyle: 'Cân bằng & Linh hoạt',
+  playStyle: 'Cân bằng',
   ratings: {
     bullet: 700,
     blitz: 700,
@@ -57,35 +31,6 @@ export const DEFAULT_GUEST_PROFILE: PlayerProfile = {
 export function sanitizeProfile(raw: any): PlayerProfile {
   if (!raw || typeof raw !== 'object') {
     return { ...DEFAULT_GUEST_PROFILE, id: `usr_${Math.random().toString(36).substring(2, 7)}` };
-  }
-
-  // This local profile is cosmetic. A nickname never selects the author's profile.
-  const isAdmin = raw.id === 'admin_tienduc' && raw.isAdmin === true;
-
-  if (isAdmin) {
-    return {
-      id: 'admin_tienduc',
-      username: typeof raw.username === 'string' && raw.username.trim() !== '' ? raw.username : ADMIN_BASE_PROFILE.username,
-      isAdmin: true,
-      title: raw.title || ADMIN_BASE_PROFILE.title,
-      avatarUrl: raw.avatarUrl || ADMIN_BASE_PROFILE.avatarUrl,
-      bio: raw.bio || ADMIN_BASE_PROFILE.bio,
-      country: raw.country || ADMIN_BASE_PROFILE.country,
-      flag: raw.flag || ADMIN_BASE_PROFILE.flag,
-      playStyle: raw.playStyle || ADMIN_BASE_PROFILE.playStyle,
-      ratings: {
-        bullet: Number(raw.ratings?.bullet) || ADMIN_BASE_PROFILE.ratings.bullet,
-        blitz: Number(raw.ratings?.blitz) || ADMIN_BASE_PROFILE.ratings.blitz,
-        rapid: Number(raw.ratings?.rapid) || ADMIN_BASE_PROFILE.ratings.rapid,
-        puzzle: Number(raw.ratings?.puzzle) || ADMIN_BASE_PROFILE.ratings.puzzle,
-      },
-      stats: {
-        wins: Number(raw.stats?.wins) || ADMIN_BASE_PROFILE.stats.wins,
-        losses: Number(raw.stats?.losses) || ADMIN_BASE_PROFILE.stats.losses,
-        draws: Number(raw.stats?.draws) || ADMIN_BASE_PROFILE.stats.draws,
-        totalGames: Number(raw.stats?.totalGames) || ADMIN_BASE_PROFILE.stats.totalGames,
-      },
-    };
   }
 
   return {

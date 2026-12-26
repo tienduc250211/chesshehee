@@ -23,12 +23,10 @@ import {
 } from 'lucide-react';
 
 interface MatchHistoryViewProps {
-  onChallengeOpponent?: (name: string) => void;
   onAnalyzeMatch?: (match: MatchHistoryItem) => void;
 }
 
 export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
-  onChallengeOpponent,
   onAnalyzeMatch,
 }) => {
   const [history, setHistory] = useState<MatchHistoryItem[]>(() => loadMatchHistory());
@@ -351,7 +349,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
 
       {/* Inspect Match Modal (Board Viewer) */}
       {inspectMatch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
           <div className="bg-stone-900 border border-stone-700 rounded-2xl p-6 max-w-lg w-full flex flex-col gap-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <div className="flex items-center gap-2">

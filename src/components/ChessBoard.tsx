@@ -170,10 +170,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   }, [evalScore]);
 
   return (
-    <div className="relative flex items-center justify-center select-none">
+    <div className="board-layout relative flex items-center justify-center select-none">
       {/* Evaluation bar on left if provided */}
       {evalScore !== null && (
-        <div className="hidden sm:flex flex-col items-center mr-3 h-[min(80vw,560px)] w-4 rounded overflow-hidden bg-zinc-800 border border-zinc-700/80 shadow-inner">
+        <div className="hidden sm:flex flex-col items-center mr-3 self-stretch w-3 shrink-0 rounded overflow-hidden bg-zinc-800 border border-zinc-700/80 shadow-inner">
           <div
             className="w-full bg-zinc-100 transition-all duration-300 ease-out"
             style={{ height: `${evalPercentage}%` }}
@@ -183,7 +183,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       )}
 
       {/* Main Board Container */}
-      <div className="relative w-[min(90vw,560px)] h-[min(90vw,560px)] rounded-lg shadow-xl border-4 border-[#324b39] bg-[#324b39] overflow-hidden">
+      <div className="relative board-surface">
         <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
           {ranks.map((rank, rankIdx) =>
             files.map((file, fileIdx) => {
@@ -253,12 +253,13 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 >
                   {/* King Check Glow */}
                   {isKingInCheck && (
-                    <div className="absolute inset-0 bg-red-500/60 rounded-full animate-pulse blur-xs" />
+                    <div className="board-check" />
                   )}
 
                   {/* Chess Piece Vector */}
                   {piece && (
-                    <div className="relative z-10 w-[86%] h-[86%] flex items-center justify-center drop-shadow"
+                    <div className={'relative z-10 w-[86%] h-[86%] flex items-center justify-center' +
+                        (lastMove?.to === square ? ' piece-arrival' : '')}
                       style={{ cursor: movable ? (carrying ? 'grabbing' : 'grab') : undefined,
                         transform: carrying ? `translate(${lifted.dx}px,${lifted.dy}px) scale(1.08)` : undefined }}>
                       <ChessPieceIcon type={piece.type} color={piece.color} />
@@ -267,7 +268,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
                   {/* Legal Move Indicators */}
                   {isLegalTarget && !piece && (
-                    <div className="absolute z-20 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-stone-900/30 hover:bg-stone-900/50 transition-all pointer-events-none" />
+                    <div className="absolute z-20 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full board-target transition-all pointer-events-none" />
                   )}
 
                   {isLegalTarget && piece && (
@@ -301,10 +302,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
         {/* Promotion Dialog Modal */}
         {pendingPromotion && (
-          <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-            <div className="bg-stone-900 text-white rounded-xl p-5 shadow-2xl border border-stone-700 max-w-xs w-full text-center">
+          <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <div className="bg-stone-900 text-stone-100 rounded-xl p-5 shadow-2xl border border-stone-700 max-w-xs w-full text-center">
               <h3 className="text-sm font-medium tracking-wide uppercase text-stone-300 mb-3">
-                Phong cấp tốt (Pawn Promotion)
+                Phong cấp tốt
               </h3>
               <div className="grid grid-cols-4 gap-2">
                 {(['q', 'r', 'b', 'n'] as PieceType[]).map((pType) => (
@@ -312,9 +313,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                     key={pType}
                     aria-label={names[pType]}
                     onClick={() => handlePromotionSelect(pType)}
-                    className="p-3 bg-stone-800 hover:bg-stone-700 active:bg-amber-600 rounded-lg flex items-center justify-center transition-all border border-stone-600/50 hover:border-amber-400"
+                    className="p-1 bg-stone-800 hover:bg-stone-700 active:bg-amber-600 rounded-lg flex items-center justify-center transition-all border border-stone-600/50 hover:border-amber-400"
                   >
-                    <div className="w-10 h-10">
+                    <div className="w-full aspect-square">
                       <ChessPieceIcon type={pType} color={game.turn()} />
                     </div>
                   </button>
@@ -322,7 +323,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               </div>
               <button
                 onClick={() => setPendingPromotion(null)}
-                className="mt-4 text-xs text-stone-400 hover:text-white underline cursor-pointer"
+                className="mt-4 text-xs text-stone-400 hover:text-stone-100 underline cursor-pointer"
               >
                 Hủy nước đi
               </button>

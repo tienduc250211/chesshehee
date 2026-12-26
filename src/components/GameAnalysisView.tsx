@@ -43,9 +43,9 @@ const SAMPLE_GAMES: { title: string; moves: string[]; white: string; black: stri
     ],
   },
   {
-    title: 'Sicilian Defense: Biến Thể Tấn Công Mẫu Mực',
-    white: 'Tiến Đức VIP Pro (GM)',
-    black: 'Master_Challenge',
+    title: 'Phòng thủ Sicilia · Ván minh họa',
+    white: 'Trắng',
+    black: 'Đen',
     moves: [
       'e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6',
       'Bg5', 'e6', 'f4', 'Be7', 'Qf3', 'Qc7', 'O-O-O', 'Nbd7', 'g4', 'b5',
@@ -513,7 +513,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
             {/* Opening recognized banner */}
             {analysisReport?.openingName && (
-              <div className="p-3 bg-gradient-to-r from-amber-500/10 to-stone-900 border border-amber-500/30 rounded-xl flex items-center justify-between">
+              <div className="p-3 bg-stone-900 border border-amber-500/30 rounded-xl flex items-center justify-between">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-amber-400 tracking-wider">
                     Khai cuộc được nhận diện

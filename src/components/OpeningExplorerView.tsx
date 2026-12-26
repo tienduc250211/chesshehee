@@ -273,7 +273,7 @@ export const OpeningExplorerView: React.FC<OpeningExplorerViewProps> = ({
         {/* Right Column: Opening Details & Catalog List */}
         <div className="lg:col-span-6 flex flex-col space-y-4">
           {/* Active Opening Deep Dive Card */}
-          <div className="p-5 bg-gradient-to-br from-stone-900 to-stone-950 border border-stone-800 rounded-2xl space-y-3.5 shadow-lg">
+          <div className="p-5 bg-stone-900 border border-stone-800 rounded-2xl space-y-3.5 shadow-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-1 rounded-md bg-amber-500 text-stone-950 font-mono font-bold text-xs">

@@ -44,7 +44,7 @@ export class Social {
     if (!handlePattern.test(handle) || password.length < 10 || password.length > 128) {
       throw new GameError('Tên tài khoản cần 3–24 chữ cái không dấu, số hoặc dấu _. Mật khẩu cần 10–128 ký tự.');
     }
-    const name = typeof data.name === 'string' ? data.name.trim() : '';
+    const name = (typeof data.name === 'string' ? data.name.trim() : '') || handle;
     if (register && (!name || name.length > 30 || /[\u0000-\u001f\u007f]/.test(name))) {
       throw new GameError('Biệt danh cần 1–30 ký tự.');
     }
@@ -52,19 +52,28 @@ export class Social {
     if (register && existing) throw new GameError('Tên tài khoản đã được dùng.', 409);
     const salt = String(!register && existing ? existing.salt : randomBytes(16).toString('hex'));
     const hash = await derive(password, salt, 64) as Buffer;
-    let id = String(existing?.id ?? '');
-    if (register) {
-      id = 'account:' + randomBytes(16).toString('hex');
-      const inserted = this.db.prepare('INSERT OR IGNORE INTO accounts VALUES(?,?,?,?,?)')
-        .run(id,handle,name,salt,hash.toString('hex'));
-      if (!inserted.changes) throw new GameError('Tên tài khoản đã được dùng.', 409);
-    } else if (!existing || !timingSafeEqual(hash, Buffer.from(String(existing.hash),'hex'))) {
+    if (!register && (!existing || !timingSafeEqual(hash, Buffer.from(String(existing.hash), 'hex')))) {
       throw new GameError('Tên tài khoản hoặc mật khẩu chưa đúng.', 401);
     }
+    const id = register ? 'account:' + randomBytes(16).toString('hex') : String(existing!.id);
     const token = randomBytes(32).toString('hex');
-    this.db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
-    this.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token), id, Date.now() + 30 * 86400000);
-    return { token, account: this.account(id) };
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      if (register) {
+        const inserted = this.db.prepare('INSERT INTO accounts VALUES(?,?,?,?,?) ON CONFLICT(handle) DO NOTHING')
+          .run(id, handle, name, salt, hash.toString('hex'));
+        if (!inserted.changes) throw new GameError('Tên tài khoản đã được dùng.', 409);
+      }
+      const now = Date.now();
+      this.db.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
+      this.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token), id, now + 30 * 86400000);
+      const account = this.account(id);
+      this.db.exec('COMMIT');
+      return { token, account };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   player(id: string, tc: TimeControlKey) {
@@ -106,7 +115,7 @@ export class Social {
   }
 
   invite(id: string, data: Record<string, unknown>) {
-    const target = typeof data.handle === 'string' ? data.handle.trim().toLowerCase() : '';
+    const target = typeof data.handle === 'string' ? data.handle.trim().replace(/^@/, '').toLowerCase() : '';
     const other = this.db.prepare('SELECT id FROM accounts WHERE handle=?').get(target)?.id as string | undefined;
     if (!other || id === other) throw new GameError('Không tìm thấy tài khoản bạn muốn mời.', 404);
     const [a,b] = [id,other].sort();

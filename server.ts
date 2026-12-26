@@ -113,6 +113,9 @@ for (const register of [true,false]) app.post('/api/account/' + (register ? 'reg
     authAttempts.set(key,entry);
   }
   if (++entry.count > 15) throw new GameError('Thử lại sau một phút nhé.', 429);
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    throw new GameError('Thiếu thông tin tài khoản.');
+  }
   const result = await social.authenticate(req.body,register);
   social.logout(token(req));
   res.cookie('chesshehee_session', result.token, { ...cookieOptions(req), maxAge: 30 * 86400000 });
@@ -164,6 +167,16 @@ for (const [route, action] of Object.entries({
   'decline-draw': 'decline_draw', chat: 'chat_message', cancel: 'cancel_room',
 })) app.post('/api/rooms/:roomId/' + route, endpoint(action));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Đường dẫn không hợp lệ.' }));
+const apiBodyError: express.ErrorRequestHandler = (err, _req, res, next) => {
+  if (err.type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'Thông tin gửi lên không đúng định dạng.' });
+  } else if (err.type === 'entity.too.large') {
+    res.status(413).json({ error: 'Thông tin gửi lên quá dài.' });
+  } else {
+    next(err);
+  }
+};
+app.use('/api', apiBodyError);
 
 server.on('upgrade', (req, socket, head) => {
   if (req.url !== '/ws') {

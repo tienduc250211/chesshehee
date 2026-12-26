@@ -142,8 +142,8 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
       <LocalBoard/>
       <section className="games">
         <div className="greeting">
-          <h1>Làm ván<br/><em>cờ nhé?</em></h1>
-          <img src="/buddies.svg" alt=""/>
+          <h1>Chơi cờ</h1>
+          <p>Rủ bạn vào phòng riêng hoặc tìm người chơi đang online.</p>
         </div>
         {error && <p role="alert" className="problem">{error}</p>}
         {isSearchingPool ? <div className="waiting" role="status">
@@ -203,7 +203,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
         <div className="flex items-center gap-2.5">
           <span
             className={`w-2.5 h-2.5 rounded-full ${
-              isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'
+              isConnected ? 'bg-emerald-500' : 'bg-red-500'
             }`}
           />
           <span className="text-stone-300 font-mono">
@@ -237,7 +237,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
         {/* Chessboard & Clocks Column */}
         <div className="flex flex-col items-center gap-3 w-full lg:w-auto">
         {/* Opponent Clock Bar */}
-        <div className="w-[min(90vw,560px)]">
+        <div className="w-full max-w-[560px]">
           <ChessClock
             timeMs={myColor === 'w' ? blackTimeMs : whiteTimeMs}
             isActive={game.turn() !== myColor && !gameOverResult}
@@ -257,7 +257,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
         />
 
         {/* Player Clock Bar */}
-        <div className="w-[min(90vw,560px)]">
+        <div className="w-full max-w-[560px]">
           <ChessClock
             timeMs={myColor === 'w' ? whiteTimeMs : blackTimeMs}
             isActive={game.turn() === myColor && !gameOverResult}
@@ -269,7 +269,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
 
         {/* Draw offer notification banner */}
         {drawOfferedByOpponent && (
-          <div className="w-[min(90vw,560px)] p-3 bg-amber-950/80 border border-amber-500/80 rounded-lg flex items-center justify-between text-xs">
+          <div className="w-full max-w-[560px] p-3 bg-amber-950/80 border border-amber-500/80 rounded-lg flex items-center justify-between text-xs">
             <span className="text-amber-200 font-medium">
               Đối thủ vừa gửi đề nghị hòa ván cờ!
             </span>
@@ -366,7 +366,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
 
       {/* Game Over Modal */}
       {gameOverResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <div className="bg-stone-900 border border-stone-700 rounded-xl p-6 max-w-sm w-full text-center shadow-2xl">
             <div className="w-14 h-14 mx-auto rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center mb-4">
               <Trophy className="w-7 h-7" />
