@@ -36,13 +36,14 @@ export function useOnline() {
     setSearching(false);
   }
 
-  function receive(data: Reply) {
+  function receive(data: Reply, allowRoomChange = false) {
     if ('queued' in data) {
       if (!latest.current) setSearching(data.queued);
       return;
     }
     const old = latest.current;
-    if (old && (old.roomId !== data.roomId || old.revision >= data.revision)) return;
+    if (old?.roomId === data.roomId && old.revision >= data.revision) return;
+    if (old && old.roomId !== data.roomId && !allowRoomChange) return;
     generation.current++;
     offset.current = data.now - Date.now();
     setNow(data.now);
@@ -76,7 +77,7 @@ export function useOnline() {
     try {
       const reply = await request(path, body);
       if (path.endsWith('/cancel')) clear();
-      else receive(reply);
+      else receive(reply, path === 'rooms/join');
       return true;
     } catch (err) {
       if ((err as { status?: number }).status) setError((err as Error).message);

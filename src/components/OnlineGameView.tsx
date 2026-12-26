@@ -24,13 +24,14 @@ interface OnlineGameViewProps {
   onPlayBot: () => void;
   username: string;
   ratings: PlayerProfile['ratings'];
-  onEloUpdate?: (category: string, newRating: number, stat: 'wins' | 'losses' | 'draws') => void;
+  roomTarget?: string;
+  onTargetRead: () => void;
 }
 
 export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
   onPlayBot, username,
   ratings,
-  onEloUpdate,
+  roomTarget, onTargetRead,
 }) => {
   const {
     room, clear, command, error, isSearchingPool, pingMs,
@@ -64,9 +65,8 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
     const marker = room.roomId + ':' + room.lastMoveTime;
     if (sessionStorage.getItem('openchess.recorded') === marker) return;
     sessionStorage.setItem('openchess.recorded', marker);
-    const me = myColor === 'w' ? room.whitePlayer : room.blackPlayer!;
     const opponent = myColor === 'w' ? room.blackPlayer! : room.whitePlayer;
-    const change = myColor === 'w' ? result.eloChanges.white : result.eloChanges.black;
+    const change = myColor === 'w' ? result.eloChanges?.white : result.eloChanges?.black;
     game.setHeader('White', room.whitePlayer.username);
     game.setHeader('Black', room.blackPlayer!.username);
     game.setHeader('Event', 'chesshehee ' + room.timeControl);
@@ -78,9 +78,7 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
       reason: result.reason, eloChange: change, movesCount: Math.ceil(room.moves.length / 2),
       finalFen: game.fen(), pgn: game.pgn(),
     });
-    const category = TIME_CONTROLS.find(tc => tc.key === room.timeControl)!.category.toLowerCase();
-    onEloUpdate?.(category, me.rating + change, result.winner === 'draw' ? 'draws' : result.winner === myColor ? 'wins' : 'losses');
-  }, [result, room, spectator, myColor, game, onEloUpdate]);
+  }, [result, room, spectator, myColor, game]);
 
   const user = { username };
   const roomAction = (name: string, data = {}) => command('rooms/' + room?.roomId + '/' + name, data);
@@ -106,6 +104,12 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
     event.preventDefault();
     if (chatInput.trim() && await roomAction('chat', { text: chatInput })) setChatInput(current => current === chatInput ? '' : current);
   };
+
+  useEffect(() => {
+    if (!roomTarget) return;
+    command('rooms/join', { user, ratings, roomId: roomTarget });
+    onTargetRead();
+  }, [roomTarget]);
 
   const [random, setRandom] = useState(false);
   const [copied, setCopied] = useState('');

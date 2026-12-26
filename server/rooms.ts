@@ -4,6 +4,8 @@ import { Chess } from 'chess.js';
 import type { OnlinePlayer, RoomView, TimeControlKey } from '../src/types';
 import { act, controls, GameError, Room, seat, settle, view } from './game';
 
+import { Social } from './social';
+
 type Guest = { id: string; player: OnlinePlayer; tc: TimeControlKey; since: number };
 type RequestData = Record<string, unknown>;
 
@@ -19,6 +21,7 @@ function guest(id: string, data: RequestData, now: number): Guest {
 }
 
 export class Rooms {
+  readonly social: Social;
   private db: DatabaseSync;
   private games = new Map<string, { room: Room; chess: Chess }>();
   private queue = new Map<string, Guest>();
@@ -35,6 +38,7 @@ export class Rooms {
       this.db.close();
       throw new Error('Không ghi được dữ liệu phòng. Kiểm tra CHESS_DB và quyền ghi thư mục.', { cause });
     }
+    this.social = new Social(this.db);
     for (const row of this.db.prepare('SELECT state FROM rooms').all()) {
       const room: Room = JSON.parse(String(row.state));
       const chess = new Chess();
@@ -53,10 +57,19 @@ export class Rooms {
     return { activeRooms: this.games.size, queuedPlayers: this.queue.size };
   }
 
-  private save(room: Room, now: number) {
+  private save(room: Room, now: number, invite?: string) {
     room.updatedAt = now;
     room.revision++;
-    this.db.prepare('INSERT OR REPLACE INTO rooms VALUES (?, ?)').run(room.roomId, JSON.stringify(room));
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      if (room.gameOverResult && room.gameId) this.social.rate(room);
+      if (invite) this.social.forgetInvite(invite);
+      this.db.prepare('INSERT OR REPLACE INTO rooms VALUES (?, ?)').run(room.roomId, JSON.stringify(room));
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
     for (const id of Object.values(room.seats)) {
       if (room.status === 'completed') this.active.delete(id);
       else this.active.set(id, room.roomId);
@@ -89,20 +102,39 @@ export class Rooms {
     }
   }
 
-  private create(w: Guest, b: Guest | undefined, now: number) {
+  private create(w: Guest, b: Guest | undefined, now: number, invite?: string) {
     let roomId: string;
     do { roomId = randomBytes(3).toString('hex').toUpperCase(); } while (this.games.has(roomId));
     const ms = Number(w.tc.split('+')[0]) * 60000;
     const room: Room = {
-      roomId, revision: 0, timeControl: w.tc, seats: { w: w.id },
+      roomId, gameId: randomBytes(16).toString('hex'), revision: 0, timeControl: w.tc, seats: { w: w.id },
       whitePlayer: w.player, blackPlayer: b?.player, turn: 'w',
       whiteTimeMs: ms, blackTimeMs: ms, lastMoveTime: now, updatedAt: now,
       status: b ? 'in_progress' : 'waiting', moves: [], chatMessages: [],
     };
     if (b) room.seats.b = b.id;
-    this.save(room, now);
+    this.save(room, now, invite);
     this.games.set(roomId, { room, chess: new Chess() });
     return room;
+  }
+
+  private player(id: string, data: RequestData, now: number) {
+    const entry = guest(id,data,now);
+    entry.player = this.social.player(id, entry.tc) ?? entry.player;
+    return entry;
+  }
+
+  acceptGame(invite: { id: string; sender: string; recipient: string; tc: TimeControlKey }) {
+    if (this.active.has(invite.sender) || this.active.has(invite.recipient)) {
+      throw new GameError('Một trong hai bạn đang có phòng. Hãy đóng phòng đó trước.', 409);
+    }
+    const now = Date.now();
+    const a = this.player(invite.sender, {timeControl: invite.tc}, now);
+    const b = this.player(invite.recipient, {timeControl: invite.tc}, now);
+    const room = this.create(a,b,now,invite.id);
+    this.queue.delete(a.id);
+    this.queue.delete(b.id);
+    return room.roomId;
   }
 
   execute(id: string, action: string, data: RequestData, now = Date.now()) {
@@ -117,7 +149,7 @@ export class Rooms {
     }
     if (action === 'create_room' || action === 'join_pool') {
       if (current) return view(this.games.get(current)!.room, id);
-      const me = guest(id, data, now);
+      const me = this.player(id, data, now);
       this.queue.delete(id);
       if (action === 'create_room') return view(this.create(me, undefined, now), id);
       for (const other of this.queue.values()) {
@@ -142,7 +174,7 @@ export class Rooms {
       if (current && current !== code) throw new GameError('Hãy kết thúc phòng hiện tại trước.', 409);
       this.queue.delete(id);
       if (room.status === 'waiting' && !seat(room, id)) {
-        room.blackPlayer = guest(id, { ...data, timeControl: room.timeControl }, now).player;
+        room.blackPlayer = this.player(id, { ...data, timeControl: room.timeControl }, now).player;
         room.seats.b = id;
         room.status = 'in_progress';
         room.lastMoveTime = now;

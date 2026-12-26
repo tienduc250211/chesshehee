@@ -1,8 +1,9 @@
+import { AccountDialog, CommunityFriends, CommunityRanking, community, type Account } from './components/Community';
 import { Menu, X, Newspaper, Code2, ChevronRight } from 'lucide-react';
 import { Moon, Sun, ChevronDown } from 'lucide-react';
 import { readMoves } from './utils/replay';
 import React, { useState, useEffect } from 'react';
-import { PlayerProfile, FriendItem, TimeControlKey, ChessOpening, MatchHistoryItem } from './types';
+import { PlayerProfile, ChessOpening, MatchHistoryItem } from './types';
 import { OnlineGameView } from './components/OnlineGameView';
 import { ProfileModal } from './components/ProfileModal';
 import { ThemesModal } from './components/ThemesModal';
@@ -36,12 +37,29 @@ const NewsView = React.lazy(() => import('./components/NewsView').then(m => ({ d
 const ArchitectureView = React.lazy(() => import('./components/ArchitectureView').then(m => ({ default: m.ArchitectureView })));
 const AdminProfileView = React.lazy(() => import('./components/AdminProfileView').then(m => ({ default: m.AdminProfileView })));
 const MatchHistoryView = React.lazy(() => import('./components/MatchHistoryView').then(m => ({ default: m.MatchHistoryView })));
-const FriendsView = React.lazy(() => import('./components/FriendsView').then(m => ({ default: m.FriendsView })));
 const GameAnalysisView = React.lazy(() => import('./components/GameAnalysisView').then(m => ({ default: m.GameAnalysisView })));
 const OpeningExplorerView = React.lazy(() => import('./components/OpeningExplorerView').then(m => ({ default: m.OpeningExplorerView })));
-const LeaderboardView = React.lazy(() => import('./components/LeaderboardView').then(m => ({ default: m.LeaderboardView })));
 
 export default function App() {
+  const [account,setAccount] = useState<Account | null>(null);
+  const [checkingAccount,setCheckingAccount] = useState(true);
+  const [showAccount,setShowAccount] = useState(false);
+  const [roomTarget,setRoomTarget] = useState<string>();
+  const [activeRoom,setActiveRoom] = useState<string>();
+  useEffect(() => {
+    community<{account: Account | null}>('account').then(result => setAccount(result.account))
+      .catch(() => {}).finally(() => setCheckingAccount(false));
+  }, []);
+  useEffect(() => {
+    if (!account) { setActiveRoom(undefined); return; }
+    let live = true;
+    const check = () => community<{roomId?: string}>('friends').then(result => {
+      if (live) setActiveRoom(result.roomId);
+    }).catch(() => {});
+    check();
+    const timer = setInterval(check, 4000);
+    return () => { live = false; clearInterval(timer); };
+  }, [account?.id]);
   const [showSplash, setShowSplash] = useState(false);
   const [currentTab, setCurrentTab] = useState<
     'online' | 'ai' | 'analysis' | 'openings' | 'leaderboard' | 'history' | 'friends' | 'puzzles' | 'admin' | 'news' | 'architecture'
@@ -85,25 +103,6 @@ export default function App() {
     setProfile((prev) => sanitizeProfile({ ...prev, ...updated }));
   };
 
-  const handleEloUpdate = (category: string, newRating: number, stat: 'wins' | 'losses' | 'draws') => {
-    setProfile((prev) => {
-      const currentRatings = prev.ratings || { bullet: 1500, blitz: 1520, rapid: 1550, puzzle: 1480 };
-      const currentStats = prev.stats || { wins: 0, losses: 0, draws: 0, totalGames: 0 };
-      return sanitizeProfile({
-        ...prev,
-        ratings: {
-          ...currentRatings,
-          [category]: newRating,
-        },
-        stats: {
-          ...currentStats,
-          [stat]: (currentStats[stat] || 0) + 1,
-          totalGames: (currentStats.totalGames || 0) + 1,
-        },
-      });
-    });
-  };
-
   const handlePuzzleSolved = (delta: number) => {
     setProfile((prev) => ({
       ...prev,
@@ -117,23 +116,6 @@ export default function App() {
   const handleChallengeAdmin = () => {
     setChallengeAdminTrigger(true);
     setCurrentTab('ai');
-  };
-
-  const handleChallengeFriend = (friend: FriendItem, timeControl: TimeControlKey) => {
-    if (friend.id === 'admin_tienduc') {
-      setChallengeAdminTrigger(true);
-      setCurrentTab('ai');
-    } else {
-      setCurrentTab('online');
-    }
-  };
-
-  const handleChallengeFromLeaderboard = (playerName: string, playerElo: number, isAdmin?: boolean) => {
-    if (isAdmin || playerName.includes('Tiến Đức')) {
-      handleChallengeAdmin();
-    } else {
-      setCurrentTab('ai');
-    }
   };
 
   const handleAnalyzeFromHistory = (match: MatchHistoryItem) => {
@@ -192,9 +174,9 @@ export default function App() {
       <header className="clubbar">
         <button className="wordmark" onClick={() => navigate('online')}><img alt="" src="/rook.svg"/>chesshehee</button>
         <nav className="direct" aria-label="Chính">
-          {(['online','ai','puzzles','history'] as const).map(tab =>
+          {(['online','ai','friends','leaderboard'] as const).map(tab =>
             <button key={tab} aria-current={tab===currentTab ? 'page' : undefined} onClick={() => navigate(tab)}>
-              {{online:'Chơi cờ', ai:'Chơi với máy', puzzles:'Đố vui', history:'Lịch sử'}[tab]}
+              {{online:'Chơi cờ', ai:'Chơi với máy', friends:'Bạn bè', leaderboard:'Xếp hạng'}[tab]}
             </button>)}
         </nav>
         <button className="extras" aria-expanded={menu} aria-label="Menu" onClick={() => setMenu(!menu)}>
@@ -206,8 +188,8 @@ export default function App() {
             setDark(!dark);
             localStorage.setItem('chesshehee.dark', dark ? 'no' : 'yes');
           }}>{dark ? <Sun size={20}/> : <Moon size={20}/>}</button>
-          <button className="clubuser" title="Hồ sơ" onClick={() => setIsProfileOpen(true)}>
-            <span>{profile.username.slice(0,1)}</span><b>{profile.username}</b>
+          <button className="clubuser" title="Tài khoản" disabled={checkingAccount} onClick={() => setShowAccount(true)}>
+            <span>{(account?.name || profile.username).slice(0,1)}</span><b>{account?.name || 'Đăng nhập'}</b>
           </button>
         </div>
       </header>
@@ -221,18 +203,31 @@ export default function App() {
               <Icon size={17}/>{label}
             </button>)}
           </nav>)}
-          <button className="login" onClick={() => {setMenu(false);setShowSplash(true)}}><User size={17}/>Đổi biệt danh</button>
+          <button className="login" onClick={() => {setMenu(false);setIsProfileOpen(true)}}><User size={17}/>Hồ sơ trên máy này</button>
+          <button className="login"  onClick={() => {setMenu(false);setShowSplash(true)}}><User size={17}/>Đổi biệt danh</button>
         </aside>
       </>}
       {/* Main View Area */}
+      {showAccount && <AccountDialog account={account} close={() => setShowAccount(false)} onChange={next => {
+        sessionStorage.removeItem('openchess.room');
+        setRoomTarget(undefined);
+        setAccount(next);
+      }}/>}
+      {activeRoom && currentTab !== 'online' && <button className="community-resume" onClick={() => {
+        setRoomTarget(activeRoom);
+        navigate('online');
+      }}>Vào bàn đang mở</button>}
       <main data-page={currentTab} className="flex-1 p-3 sm:p-6 flex flex-col items-center justify-center relative z-10">
         <React.Suspense fallback={<p role="status">Đang tải…</p>}>
-        {currentTab === 'online' && (
+        {currentTab === 'online' && !checkingAccount && (
           <OnlineGameView
+            key={account?.id || 'guest'}
+            roomTarget={roomTarget}
+            onTargetRead={() => setRoomTarget(undefined)}
             onPlayBot={() => navigate('ai')}
-            username={profile.username}
+            username={account?.name || profile.username}
             ratings={profile.ratings}
-            onEloUpdate={handleEloUpdate}
+
           />
         )}
 
@@ -262,13 +257,7 @@ export default function App() {
         )}
 
         {/* Feature 4: Leaderboard View */}
-        {currentTab === 'leaderboard' && (
-          <LeaderboardView
-            currentUserProfile={profile}
-            onChallengePlayer={handleChallengeFromLeaderboard}
-            onOpenAdminProfile={() => setCurrentTab('admin')}
-          />
-        )}
+        {currentTab === 'leaderboard' && <CommunityRanking/>}
 
         {currentTab === 'history' && (
           <MatchHistoryView
@@ -283,13 +272,11 @@ export default function App() {
           />
         )}
 
-        {currentTab === 'friends' && (
-          <FriendsView
-            onChallengeFriend={handleChallengeFriend}
-            onOpenAdminProfile={() => setCurrentTab('admin')}
-            currentUserProfile={profile}
-          />
-        )}
+        {currentTab === 'friends' && <CommunityFriends key={account?.id || 'guest'} account={account}
+          onAccount={() => setShowAccount(true)} openRoom={code => {
+            setRoomTarget(code);
+            navigate('online');
+          }}/>}
 
         {currentTab === 'admin' && (
           <AdminProfileView

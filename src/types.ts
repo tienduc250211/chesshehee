@@ -80,7 +80,7 @@ export interface OnlineGameSession {
   gameOverResult?: {
     winner: PieceColor | 'draw';
     reason: string;
-    eloChanges: { white: number; black: number };
+    eloChanges?: { white: number; black: number };
   };
 }
 

@@ -40,6 +40,22 @@ Có thể sao chép `.env.example` thành `.env`. Biến PORT mặc định là 
 - Máy chơi cờ dùng Minimax và cắt tỉa alpha-beta. Máy và chức năng phân tích chạy trong Web Worker. Điểm phân tích ước lượng bằng cách so sánh các nước hợp lệ ở độ sâu một lượt, có thể bỏ qua chiến thuật dài.
 - Vào Lịch Sử để phân tích hoặc mở chi tiết và tải PGN cho các ván mới. Ván cũ chỉ có FEN không đủ dữ liệu để dựng lại biên bản.
 
-## Giới hạn
+## Tài khoản và chơi với bạn
 
-Chưa có đăng nhập tài khoản đa thiết bị. Đóng tab có thể làm mất quyền điều khiển ghế. Hồ sơ, bạn bè, Elo và lịch sử cá nhân vẫn nằm trên trình duyệt. Điểm do trình duyệt cung cấp chỉ phù hợp chơi giao hữu. Bảng xếp hạng có dữ liệu mẫu. Hệ thống chưa phù hợp cho giải đấu tính điểm chính thức.
+1. Mỗi người tạo tài khoản bằng tên người dùng, biệt danh và mật khẩu. Dùng đúng tên người dùng để tìm nhau.
+2. Vào **Bạn bè**, gửi lời mời rồi chờ người kia đồng ý.
+3. Chọn thời gian và bấm **Mời chơi**. Khi người kia đồng ý, họ vào trận. Người gửi bấm **Vào bàn đang mở**.
+4. Nếu cả hai đăng nhập và mỗi bên đã có lượt đi, kết quả được ghi vào **Xếp hạng**. Elo bắt đầu ở 1.200 cho từng thể thức. Điểm và bạn bè đi theo tài khoản. Hồ sơ cá nhân hóa và lịch sử PGN vẫn nằm trên trình duyệt.
+
+Mỗi lời mời chơi có hiệu lực năm phút. Chưa có khôi phục mật khẩu qua email.
+
+## Chạy trên máy chủ cho bạn bè
+
+Dùng một dịch vụ hỗ trợ Docker, HTTPS, WebSocket tại đường dẫn /ws và ổ đĩa bền vững. Gắn ổ đĩa vào /data và chọn cổng 3000. Dùng một bản chạy duy nhất để mọi người vào cùng phòng và cùng cơ sở dữ liệu. Sau khi triển khai, gửi URL HTTPS của dịch vụ cho bạn bè.
+
+Có thể chạy container trên một máy chủ bạn quản lý bằng các lệnh sau, rồi cấu hình HTTPS ở proxy phía trước ứng dụng.
+
+    docker build -t chesshehee .
+    docker run -d --name chesshehee --restart unless-stopped -p 127.0.0.1:3000:3000 -v chesshehee-data:/data chesshehee
+
+Sao lưu tệp SQLite trên ổ dữ liệu để giữ tài khoản, bạn bè, bảng xếp hạng và phòng.

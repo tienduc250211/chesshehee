@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { Rooms } from '../server/rooms';
+import type { RoomView } from '../src/types';
+
+test('friend games persist account ratings exactly once and guest games stay unranked', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'chesshehee-social-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  const file = join(dir,'data.sqlite');
+  const rooms = new Rooms(file, () => {});
+  const { social } = rooms;
+  const data = {handle:'duc', name:'Đức', password:'integration-test-pass'};
+  const white = await social.authenticate(data,true);
+  const black = await social.authenticate({...data,handle:'ban',name:'Bạn'},true);
+  const a = white.account!.id;
+  const b = black.account!.id;
+  assert.equal(social.session(white.token),a);
+  await assert.rejects(social.authenticate({...data,password:'incorrect-password'},false),{status:401});
+
+  social.invite(a,{kind:'friend',handle:'ban'});
+  const friendRequest = String(social.dashboard(b).invites[0].id);
+  assert.throws(() => social.respond(a,friendRequest,true,()=>''),{status:404});
+  social.respond(b,friendRequest,true,()=> '');
+  assert.equal(social.dashboard(a).friends[0].handle,'ban');
+  social.invite(a,{kind:'game',handle:'ban',tc:'3+2'});
+  const challenge = String(social.dashboard(b).invites[0].id);
+  const roomId = social.respond(b,challenge,true,invite=>rooms.acceptGame(invite))!;
+  assert.throws(() => social.respond(b,challenge,true,invite=>rooms.acceptGame(invite)),{status:404});
+  rooms.execute(a,'make_move',{roomId,from:'e2',to:'e4'});
+  rooms.execute(b,'make_move',{roomId,from:'e7',to:'e5'});
+  const finished = rooms.execute(b,'resign',{roomId}) as RoomView;
+  assert.deepEqual(finished.gameOverResult?.eloChanges,{white:16,black:-16});
+  assert.throws(() => rooms.execute(b,'resign',{roomId}),{status:409});
+  const reopened = new Rooms(file,() => {});
+  assert.deepEqual(reopened.social.ranking('blitz').map(row => [row.rating,row.games]),[[1216,1],[1184,1]]);
+  assert.equal(reopened.social.session(white.token),a);
+  assert.equal(reopened.social.dashboard(b).friends[0].handle,'duc');
+
+  const guestRoom = rooms.execute(a,'create_room',{}) as RoomView;
+  const moves = {roomId:guestRoom.roomId};
+  rooms.execute('guest','join_room',moves);
+  rooms.execute(a,'make_move',{...moves,from:'e2',to:'e4'});
+  rooms.execute('guest','make_move',{...moves,from:'e7',to:'e5'});
+  const casual = rooms.execute('guest','resign',moves) as RoomView;
+  assert.equal(casual.gameOverResult?.eloChanges,undefined);
+  assert.equal(social.ranking('blitz')[0].games,1);
+  social.logout(white.token);
+  assert.equal(social.session(white.token),undefined);
+});

@@ -293,3 +293,26 @@
  .club main[data-page=openings]>div,.club main[data-page=analysis]>div{max-width:100%;padding-inline:0}
  .club main:not(:has(.lobby)) .text-xs{font-size:12px}
 }
+
+.community {
+  width: min(700px, 100%);
+  color: var(--ink);
+  background: var(--panel);
+  padding: clamp(18px, 5vw, 35px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.community h1,.community-dialog h2 {font-size: 28px; font-weight: 800; margin-bottom: 8px}
+.community h2 {font-size: 19px; font-weight: 800; margin: 24px 0 8px}
+.community p,.community small {color: var(--muted); overflow-wrap: anywhere}
+.community-row,.community-card {display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:12px 0}
+.community-card {padding:12px; border:1px solid var(--line); border-radius:10px}
+.community-card>div {flex:1; min-width:110px; overflow-wrap:anywhere}
+.community input,.community select {padding:7px 10px; border:1px solid var(--line); border-radius:8px; max-width:100%}
+.community-action,.community-resume,.community-row [aria-pressed=true] {background:#28654e;color:white; padding:8px 12px; border-radius:8px; font-weight:800}
+.community-row button[aria-pressed=false] {padding:8px 12px; border:1px solid var(--line); border-radius:8px}
+.community-row button:disabled,.community-card button:disabled {opacity:.5}
+.community-resume {align-self:center; margin:12px}
+.community-dialog label {font-size:15px}
+.community-dialog form .community-row {justify-content:space-between}
+.club>main:is([data-page=friends],[data-page=leaderboard]) {background:transparent; justify-content:flex-start; padding-top:32px}

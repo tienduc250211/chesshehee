@@ -4,6 +4,7 @@ import type { OnlineGameSession, PieceColor, TimeControlKey } from '../src/types
 export const controls = new Set<TimeControlKey>(['1+0', '3+0', '3+2', '5+0', '10+0', '15+10']);
 
 export interface Room extends OnlineGameSession {
+  gameId?: string;
   seats: { w: string; b?: string };
   updatedAt: number;
 }
@@ -19,17 +20,14 @@ export function seat(room: Room, id: string): PieceColor | null {
 }
 
 export function view(room: Room, id: string) {
-  const { seats, updatedAt, ...state } = room;
+  const { seats, updatedAt, gameId, ...state } = room;
   const yourColor = seat(room, id);
   return { ...state, yourColor, chatMessages: yourColor ? state.chatMessages : [] };
 }
 
 export function finish(room: Room, winner: PieceColor | 'draw', reason: string) {
   if (room.status !== 'in_progress') return;
-  const expected = 1 / (1 + 10 ** ((room.blackPlayer!.rating - room.whitePlayer.rating) / 400));
-  const score = winner === 'draw' ? 0.5 : winner === 'w' ? 1 : 0;
-  const white = Math.round(32 * (score - expected));
-  room.gameOverResult = { winner, reason, eloChanges: { white, black: -white } };
+  room.gameOverResult = { winner, reason };
   room.status = 'completed';
   delete room.drawOfferedBy;
 }

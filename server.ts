@@ -12,12 +12,14 @@ import { Rooms } from './server/rooms';
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
-const sockets = new Map<string, WebSocket>();
+const sockets = new Map<string, Map<WebSocket, string | undefined>>();
 const legacy = path.join(homedir(), '.openchess.sqlite');
 const database = process.env.CHESS_DB || (existsSync(legacy) ? legacy : path.join(homedir(), '.chesshehee.sqlite'));
 const rooms = new Rooms(database, (id, state) => {
-  const socket = sockets.get(id);
-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ...state, now: Date.now() }));
+  for (const [socket, session] of sockets.get(id) ?? []) {
+    if (session && !rooms.social.session(session)) { socket.close(1008); continue; }
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ...state, now: Date.now() }));
+  }
 });
 setInterval(() => rooms.tick(Date.now()), 250).unref();
 
@@ -55,11 +57,94 @@ app.use('/api', express.json({ limit: '8kb' }), (_req, res, next) => {
 });
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', ...rooms.stats, timestamp: Date.now() }));
 
+const social = rooms.social;
+function token(req: http.IncomingMessage) {
+  return /(?:^|;\s*)chesshehee_session=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
+}
+
+function actor(req: http.IncomingMessage, guestKey?: unknown) {
+  const session = token(req);
+  const account = social.session(session);
+  if (account) return account;
+  if (session) throw new GameError('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.', 401);
+  return identity(guestKey);
+}
+
+function sameSitePost(req: express.Request) {
+  if (req.method === 'POST' && !req.is('application/json')) {
+    throw new GameError('Yêu cầu cần dữ liệu JSON.', 415);
+  }
+}
+
+function api(handler: (req: express.Request, res: express.Response) => unknown): express.RequestHandler {
+  return async (req,res) => {
+    try {
+      limit(req.socket.remoteAddress || '');
+      sameSitePost(req);
+      await handler(req,res);
+    } catch (err) {
+      const error = failure(err);
+      res.status(error.status).json({ error: error.message });
+    }
+  };
+}
+
+function requireAccount(req: express.Request) {
+  const id = social.session(token(req));
+  if (!id) throw new GameError('Bạn cần đăng nhập.', 401);
+  return id;
+}
+
+const cookieOptions = (req: express.Request) => ({
+  httpOnly: true, sameSite: 'strict' as const, path: '/',
+  secure: req.secure || req.get('X-Forwarded-Proto') === 'https',
+});
+
+const authAttempts = new Map<string, { count: number; until: number }>();
+setInterval(() => {
+  for (const [key, value] of authAttempts) if (value.until <= Date.now()) authAttempts.delete(key);
+}, 60000).unref();
+for (const register of [true,false]) app.post('/api/account/' + (register ? 'register' : 'login'), api(async (req,res) => {
+  const key = req.socket.remoteAddress || '';
+  const now = Date.now();
+  let entry = authAttempts.get(key);
+  if (!entry || entry.until <= now) {
+    entry = { count: 0, until: now + 60000 };
+    authAttempts.set(key,entry);
+  }
+  if (++entry.count > 15) throw new GameError('Thử lại sau một phút nhé.', 429);
+  const result = await social.authenticate(req.body,register);
+  social.logout(token(req));
+  res.cookie('chesshehee_session', result.token, { ...cookieOptions(req), maxAge: 30 * 86400000 });
+  res.json({ account: result.account });
+}));
+app.get('/api/account', api((req,res) => res.json({ account: social.account(social.session(token(req)) ?? '') ?? null })));
+app.post('/api/account/logout', api((req,res) => {
+  social.logout(token(req));
+  res.clearCookie('chesshehee_session',cookieOptions(req)).json({});
+}));
+app.get('/api/friends', api((req,res) => {
+  const id = requireAccount(req);
+  const state = rooms.execute(id,'poll',{});
+  res.json({ ...social.dashboard(id), roomId: 'roomId' in state ? state.roomId : undefined });
+}));
+app.post('/api/friends/invite', api((req,res) => {
+  social.invite(requireAccount(req),req.body);
+  res.json({});
+}));
+app.post('/api/friends/invite/:id/respond', api((req,res) => {
+  if (typeof req.body.accept !== 'boolean') throw new GameError('Thiếu phản hồi.');
+  const roomId = social.respond(requireAccount(req),req.params.id,req.body.accept, invite => rooms.acceptGame(invite));
+  res.json({ roomId });
+}));
+app.get('/api/rankings/:mode', api((req,res) => res.json({ players: social.ranking(req.params.mode) })));
+
 function endpoint(action: string): express.RequestHandler {
   return (req, res) => {
     try {
       limit(req.socket.remoteAddress || '');
-      const id = identity(req.get('X-Guest-Key'));
+      sameSitePost(req);
+      const id = actor(req,req.get('X-Guest-Key'));
       const result = rooms.execute(id, action, { ...req.body, ...req.params });
       res.json({ ...result, now: Date.now() });
     } catch (err) {
@@ -85,6 +170,10 @@ server.on('upgrade', (req, socket, head) => {
     if (process.env.NODE_ENV === 'production') socket.destroy();
     return;
   }
+  const origin = req.headers.origin;
+  try {
+    if (origin && new URL(origin).host !== (req.headers['x-forwarded-host'] || req.headers.host)) return socket.destroy();
+  } catch { return socket.destroy(); }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
 });
 wss.on('connection', (ws, req) => {
@@ -93,23 +182,24 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => ws.terminate());
   ws.on('close', () => {
     clearTimeout(timeout);
-    if (sockets.get(id) === ws) sockets.delete(id);
+    const clients = sockets.get(id);
+    clients?.delete(ws);
+    if (!clients?.size) sockets.delete(id);
   });
   ws.on('message', raw => {
     try {
       limit(req.socket.remoteAddress || '');
       const data = JSON.parse(raw.toString());
       if (!id) {
-        id = identity(data?.key);
+        id = actor(req,data?.key);
         clearTimeout(timeout);
-        sockets.get(id)?.close();
-        sockets.set(id, ws);
+        const clients = sockets.get(id) ?? new Map<WebSocket, string | undefined>();
+        clients.set(ws, token(req));
+        sockets.set(id,clients);
         ws.send(JSON.stringify({ ready: true }));
         return;
       }
-      if (sockets.get(id) !== ws) return;
-      const result = rooms.execute(id, data.type, data);
-      ws.send(JSON.stringify({ ...result, now: Date.now() }));
+      ws.close(1008);
     } catch (err) {
       const error = err instanceof SyntaxError ? new GameError('Dữ liệu không hợp lệ.') : failure(err);
       ws.send(JSON.stringify({ error: error.message }));
