@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: chesshehee
+    runtime: node
+    plan: starter
+    region: singapore
+    numInstances: 1
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: CHESS_DB
+        value: /opt/render/project/src/storage/chesshehee.sqlite
+    disk:
+      name: chesshehee-data
+      mountPath: /opt/render/project/src/storage
+      sizeGB: 1

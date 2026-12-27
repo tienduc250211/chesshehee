@@ -51,6 +51,10 @@ Mỗi lời mời chơi có hiệu lực năm phút. Chưa có khôi phục mậ
 
 ## Chạy trên máy chủ cho bạn bè
 
+[Triển khai chesshehee trên Render](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Ftienduc250211%2Fchesshehee)
+
+Cấu hình `render.yaml` triển khai giao diện, API và WebSocket trên cùng một địa chỉ HTTPS. Cấu hình dùng một máy chủ Starter và ổ đĩa 1 GB để giữ tài khoản, xếp hạng và phòng chơi. Hãy xem chi phí trong Render trước khi xác nhận. Khi dịch vụ báo Live, mở địa chỉ `onrender.com` mà Render cấp và thử tạo phòng bằng hai cửa sổ trình duyệt.
+
 Dùng một dịch vụ hỗ trợ Docker, HTTPS, WebSocket tại đường dẫn /ws và ổ đĩa bền vững. Gắn ổ đĩa vào /data và chọn cổng 3000. Dùng một bản chạy duy nhất để mọi người vào cùng phòng và cùng cơ sở dữ liệu. Sau khi triển khai, gửi URL HTTPS của dịch vụ cho bạn bè.
 
 Nếu mở được trang nhưng không chơi online được, hãy kiểm tra trên chính địa chỉ đang mở:
