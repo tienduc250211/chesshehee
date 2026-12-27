@@ -43,9 +43,16 @@ export function LocalBoard() {
     });
   }
 
-  return <section className="tabletop" aria-label="Chơi trên cùng thiết bị">
-    <div className="tabletitle"><strong><Users size={18}/> Chơi chung máy</strong>
-      <span aria-live="polite"><i className={white ? 'white' : ''}/>{label}</span>
+  return <section id="local-board" className="tabletop" aria-labelledby="local-title" tabIndex={-1}>
+    <div className="tabletitle">
+      <div className="table-heading">
+        <span className="card-icon"><Users size={21} aria-hidden="true" /></span>
+        <div>
+          <h2 id="local-title">Chơi chung máy</h2>
+          <p>Hai người trên cùng thiết bị.</p>
+        </div>
+      </div>
+      <span className="turn-indicator" aria-live="polite"><i className={white ? 'white' : ''}/>{label}</span>
     </div>
     <div className="frame">
       <ChessBoard game={game} orientation={flipped ? 'b' : 'w'} disabled={done} lastMove={last}

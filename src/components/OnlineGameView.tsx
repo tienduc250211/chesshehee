@@ -11,7 +11,7 @@ import { ChessClock } from './ChessClock';
 import { MoveHistory } from './MoveHistory';
 import { recordMatch } from '../utils/historyStorage';
 import {
-  ArrowRight, Bot, Copy, Shuffle,
+  ArrowRight, ArrowDown, Bot, Copy, Shuffle, Swords, Zap, Timer, Clock3,
   Users,
   Flag,
   Handshake,
@@ -26,12 +26,15 @@ interface OnlineGameViewProps {
   ratings: PlayerProfile['ratings'];
   roomTarget?: string;
   onTargetRead: () => void;
+  lobbyFooter: React.ReactNode;
 }
+
+const timeIcons = { Bullet: Zap, Blitz: Timer, Rapid: Clock3 };
 
 export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
   onPlayBot, username,
   ratings,
-  roomTarget, onTargetRead,
+  roomTarget, onTargetRead, lobbyFooter,
 }) => {
   const {
     room, clear, command, error, isSearchingPool, pingMs,
@@ -114,7 +117,6 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
 
   const [random, setRandom] = useState(false);
   const [copied, setCopied] = useState('');
-  const [local, setLocal] = useState(false);
   const handleCopyInviteLink = async () => {
     if (!createdRoomCode) return;
     try {
@@ -136,23 +138,33 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
   }, [room?.status, room?.yourColor]);
 
   if (!activeSession) {
-    return <div className={'lobby' + (local ? ' showboard' : '')}>
-      <button className="mobile-switch" onClick={() => setLocal(!local)}>
-        {local ? '← Về sảnh chơi' : 'Hai người chơi chung máy'} <ArrowRight size={16}/>
-      </button>
-      <LocalBoard/>
-      <section className="games">
+    return <div className="lobby">
+      <section className="lobby-hero" aria-labelledby="lobby-title">
+        <img className="hero-art" src="/chess-club-hero.jpg" alt="" fetchPriority="high" />
+        <div className="hero-copy">
+          <h1 id="lobby-title">Làm ván cờ nhé?</h1>
+          <p>Rủ bạn vào bàn, tìm đối thủ mới hoặc luyện cờ theo nhịp của bạn.</p>
+          <div className="hero-actions">
+            <a href="#play-online"><Swords size={17} aria-hidden="true" /> Chơi online</a>
+            <a href="#local-board">Chơi chung máy <ArrowDown size={16} aria-hidden="true" /></a>
+          </div>
+        </div>
+      </section>
+      <section id="play-online" className="games" aria-labelledby="online-title" tabIndex={-1}>
         <div className="greeting">
-          <h1>Chơi cờ</h1>
-          <p>Rủ bạn vào phòng riêng hoặc tìm người chơi đang online.</p>
+          <span className="card-icon"><Swords size={21} aria-hidden="true" /></span>
+          <div>
+            <h2 id="online-title">Chơi online</h2>
+            <p>Tạo phòng riêng hoặc tìm một đối thủ.</p>
+          </div>
         </div>
         {error && <p role="alert" className="problem">{error}</p>}
         {isSearchingPool ? <div className="waiting" role="status">
-          <h2>Đang tìm người chơi {selectedTimeControl}…</h2>
+          <h3>Đang tìm người chơi {selectedTimeControl}…</h3>
           <p>Chưa có ai? Thử rủ một người bạn hoặc chơi với máy.</p>
           <button className="play" onClick={handleCancelPool}>Hủy tìm trận</button>
         </div> : createdRoomCode ? <div className="waiting">
-          <h2>Gửi mã này cho bạn nhé</h2>
+          <h3>Gửi mã này cho bạn nhé</h3>
           <strong>{createdRoomCode}</strong>
           <p>Phòng {room.timeControl} · Đang chờ người thứ hai</p>
           <button className="play" onClick={handleCopyInviteLink}><Copy size={18}/> Sao chép link mời</button>
@@ -163,16 +175,20 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
             <button aria-pressed={!random} onClick={() => setRandom(false)}><Users/>Rủ bạn</button>
             <button aria-pressed={random} onClick={() => setRandom(true)}><Shuffle/>Ghép trận</button>
           </div>
-          <h2>Thời gian mỗi bên</h2>
-          <div className="quick">
-            {TIME_CONTROLS.map(({key}) => {
-              const [min,sec] = key.split('+');
-              return <button key={key} aria-pressed={key===selectedTimeControl}
-                onClick={() => setSelectedTimeControl(key)}>
-                {min} phút{sec !== '0' && <span> + {sec}s</span>}
-              </button>;
-            })}
-          </div>
+          <fieldset className="time-controls">
+            <legend>Thời gian mỗi bên</legend>
+            <div className="quick">
+              {TIME_CONTROLS.map(({ key, baseMinutes, incrementSeconds, category }) => {
+                const Icon = timeIcons[category];
+                return <button type="button" key={key} aria-pressed={key === selectedTimeControl}
+                  onClick={() => setSelectedTimeControl(key)}>
+                  <Icon size={15} aria-hidden="true" />
+                  <strong>{baseMinutes} phút{incrementSeconds > 0 && ` + ${incrementSeconds}s`}</strong>
+                  <span>{category}</span>
+                </button>;
+              })}
+            </div>
+          </fieldset>
           <button className="play" disabled={!isConnected} onClick={() => random ? handleJoinPool(selectedTimeControl) : handleCreateRoom(selectedTimeControl)}>
             {random ? 'Tìm đối thủ' : 'Tạo phòng mời bạn'} <ArrowRight size={20}/>
           </button>
@@ -188,6 +204,8 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           <RotateCw size={15}/> {isChecking ? 'Đang kết nối…' : connectionIssue ? 'Kiểm tra lại' : 'Mất kết nối. Thử lại'}
         </button>}
       </section>
+      <LocalBoard />
+      {lobbyFooter}
     </div>;
   }
 

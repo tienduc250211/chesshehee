@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Menu, Settings2 } from 'lucide-react';
+import {
+  ArrowUpRight, BookOpen, ChartNoAxesCombined, Clock3, Menu, Puzzle, Settings2, Swords,
+} from 'lucide-react';
 import { AccountDialog, CommunityFriends, CommunityRanking, community, type Account } from './components/Community';
 import { OnlineGameView } from './components/OnlineGameView';
 import { Modal, Settings } from './components/Settings';
@@ -22,6 +24,12 @@ const pages = {
 type Page = keyof typeof pages;
 const primary: Page[] = ['online', 'ai', 'friends', 'leaderboard'];
 const secondary: Page[] = ['puzzles', 'openings', 'analysis', 'history', 'news', 'about'];
+const practiceLinks = [
+  { page: 'puzzles', icon: Puzzle, description: 'Luyện cách tìm nước đi quyết định.' },
+  { page: 'openings', icon: BookOpen, description: 'Khám phá các thế khai cuộc phổ biến.' },
+  { page: 'analysis', icon: ChartNoAxesCombined, description: 'Xem lại từng nước đi để tìm cơ hội tốt hơn.' },
+] as const;
+const learningIcons = { puzzles: Puzzle, openings: BookOpen, analysis: ChartNoAxesCombined, history: Clock3 };
 
 function loadProfile() {
   try {
@@ -79,7 +87,7 @@ export default function App() {
     if (next !== 'ai') setPractice(undefined);
     setDialog(undefined);
     setPage(next);
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
   function analyze(match: MatchHistoryItem) {
@@ -99,26 +107,27 @@ export default function App() {
     navigate('online');
   }
 
-  function navButton(tab: Page) {
+  function navButton(tab: Page, Icon?: typeof Puzzle) {
     return <button key={tab} aria-current={page === tab ? 'page' : undefined}
-      onClick={() => navigate(tab)}>{pages[tab]}</button>;
+      onClick={() => navigate(tab)}>{Icon && <Icon size={16} aria-hidden="true" />}{pages[tab]}</button>;
   }
 
   return <div className={'club' + (dark ? ' night' : '')}>
     <header className="clubbar">
-      <button className="wordmark" onClick={() => navigate('online')}><img alt="" src="/rook.svg" />chesshehee</button>
-      <nav className="direct" aria-label="Chính">{primary.map(navButton)}</nav>
+      <button className="wordmark" onClick={() => navigate('online')}><span><img alt="" src="/rook.svg" /></span>chesshehee</button>
+      <nav className="direct" aria-label="Chính">{primary.map(tab => navButton(tab))}</nav>
       <div className="preferences">
         <button className="settings-button" aria-label="Cài đặt" onClick={() => setDialog('settings')}><Settings2 size={19} /></button>
         {!account && <button className="register-link" disabled={checkingAccount} onClick={() => setDialog('register')}>Tạo tài khoản</button>}
         <button className="clubuser" disabled={checkingAccount} onClick={() => setDialog('account')}>
           {account?.name || 'Đăng nhập'}
         </button>
-        <button className="extras" aria-label="Menu" aria-haspopup="dialog" onClick={() => setDialog('menu')}><Menu size={22} /></button>
+        <button className="extras" aria-label="Menu" aria-haspopup="dialog" onClick={() => setDialog('menu')}><Menu size={19} /></button>
       </div>
     </header>
     <div className="subbar">
-      <nav aria-label="Luyện tập và khám phá">{secondary.slice(0, 4).map(navButton)}</nav>
+      <nav aria-label="Luyện tập và khám phá">{Object.entries(learningIcons).map(([tab, Icon]) =>
+        navButton(tab as keyof typeof learningIcons, Icon))}</nav>
       {activeRoom && page !== 'online' && <button className="community-action" onClick={() => openRoom(activeRoom)}>Vào lại bàn</button>}
     </div>
 
@@ -126,7 +135,18 @@ export default function App() {
       <Suspense fallback={<p role="status">Đang tải…</p>}>
         {page === 'online' && (checkingAccount ? <p role="status">Đang tải sảnh…</p> :
           <OnlineGameView key={account?.id || 'guest'} roomTarget={roomTarget} onTargetRead={() => setRoomTarget(undefined)}
-            onPlayBot={() => navigate('ai')} username={account?.name || profile.username} ratings={profile.ratings} />)}
+            onPlayBot={() => navigate('ai')} username={account?.name || profile.username} ratings={profile.ratings}
+            lobbyFooter={<section className="lobby-discover" aria-labelledby="discover-title">
+              <h2 id="discover-title">Luyện tập và khám phá</h2>
+              <div className="discover-grid">
+                {practiceLinks.map(({ page: tab, icon: Icon, description }) =>
+                  <button className="discover-card" key={tab} onClick={() => navigate(tab)}>
+                    <span className="card-icon"><Icon size={20} aria-hidden="true" /></span>
+                    <span className="discover-copy"><strong>{pages[tab]}</strong><span>{description}</span></span>
+                    <ArrowUpRight size={17} className="discover-arrow" aria-hidden="true" />
+                  </button>)}
+              </div>
+            </section>} />)}
         {page === 'ai' && <AiGameView opening={practice} userElo={profile.ratings.blitz} />}
         {page === 'analysis' && <GameAnalysisView initialMoves={analysis?.moves} initialWhite={analysis?.white ?? 'Trắng'}
           initialBlack={analysis?.black ?? 'Đen'} onNavigateToAi={() => navigate('ai')} />}
@@ -147,8 +167,8 @@ export default function App() {
       </Suspense>
     </main>
 
-    <footer className="clubfooter"><span>chesshehee · Tiến Đức làm cho vui</span>
-      <nav aria-label="Thông tin">{(['news', 'about'] as const).map(navButton)}</nav>
+    <footer className="clubfooter"><span><Swords size={15} aria-hidden="true" /> chesshehee · Tiến Đức làm cho vui</span>
+      <nav aria-label="Thông tin">{(['news', 'about'] as const).map(tab => navButton(tab))}</nav>
     </footer>
 
     {(dialog === 'account' || dialog === 'register') && <AccountDialog account={account} initialRegister={dialog === 'register'}
@@ -160,7 +180,9 @@ export default function App() {
     {dialog === 'settings' && <Settings name={profile.username} dark={dark} setDark={setDark}
       saveName={username => setProfile(previous => ({ ...previous, username }))} close={() => setDialog(undefined)} />}
     {dialog === 'menu' && <Modal title="Menu" close={() => setDialog(undefined)}>
-      <nav className="menu-list" aria-label="Tất cả trang">{[...primary, ...secondary].map(navButton)}</nav>
+      <nav className="menu-list" aria-label="Tất cả trang">{[...primary, ...secondary].map(tab => navButton(tab))}
+        {!account && <button disabled={checkingAccount} onClick={() => setDialog('register')}>Tạo tài khoản</button>}
+      </nav>
     </Modal>}
   </div>;
 }
