@@ -279,7 +279,7 @@ async function start() {
     app.use(express.static(dist, { index: false }));
     app.get('*', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(dist, 'index.html')));
   }
-  server.listen(port, () => {
+  server.listen({ port, host: process.env.CHESS_HOST || undefined }, () => {
     console.log('chesshehee listening on port', (server.address() as import('node:net').AddressInfo).port);
   });
 }
