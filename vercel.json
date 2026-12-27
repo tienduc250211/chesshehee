@@ -2,6 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "chesshehe\\.vercel\\.app" }],
+      "destination": "https://desktop-v95e6jg.taildf014b.ts.net/",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "chesshehe\\.vercel\\.app" }],
       "destination": "https://desktop-v95e6jg.taildf014b.ts.net/:path*",
