@@ -9,6 +9,10 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { GameError } from './server/game';
 import { Rooms } from './server/rooms';
 
+const servesBuild = process.env.NODE_ENV === 'production' || process.argv[1]?.endsWith('.cjs');
+const port = Number(process.env.PORT ?? 3000);
+if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT phải là số từ 0 đến 65535.');
+
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
@@ -18,10 +22,23 @@ const database = process.env.CHESS_DB || (existsSync(legacy) ? legacy : path.joi
 const rooms = new Rooms(database, (id, state) => {
   for (const [socket, session] of sockets.get(id) ?? []) {
     if (session && !rooms.social.session(session)) { socket.close(1008); continue; }
-    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ...state, now: Date.now() }));
+    if (socket.readyState !== WebSocket.OPEN) continue;
+    if (socket.bufferedAmount > 512 * 1024) socket.terminate();
+    else socket.send(JSON.stringify({ ...state, now: Date.now() }));
   }
 });
-setInterval(() => rooms.tick(Date.now()), 250).unref();
+let lastTickError = 0;
+setInterval(() => {
+  try {
+    rooms.tick(Date.now());
+  } catch (error) {
+    const now = Date.now();
+    if (now - lastTickError >= 10000) {
+      lastTickError = now;
+      console.error('Không lưu được cập nhật phòng.', error);
+    }
+  }
+}, 250).unref();
 
 // A guest proves possession of a private, random tab key. Never expose seat IDs in room views.
 function identity(key: unknown) {
@@ -51,10 +68,10 @@ function failure(error: unknown) {
   return new GameError('Lỗi máy chủ.', 500);
 }
 
-app.use('/api', express.json({ limit: '8kb' }), (_req, res, next) => {
+app.use('/api', (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
-});
+}, express.json({ limit: '8kb' }));
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', ...rooms.stats, timestamp: Date.now() }));
 
 const social = rooms.social;
@@ -95,6 +112,15 @@ function requireAccount(req: express.Request) {
   return id;
 }
 
+function disconnectSession(session?: string) {
+  if (!session) return;
+  for (const clients of sockets.values()) {
+    for (const [socket, activeSession] of clients) {
+      if (activeSession === session) socket.close(1008, 'Session ended');
+    }
+  }
+}
+
 const cookieOptions = (req: express.Request) => ({
   httpOnly: true, sameSite: 'strict' as const, path: '/',
   secure: req.secure || req.get('X-Forwarded-Proto') === 'https',
@@ -116,14 +142,22 @@ for (const register of [true,false]) app.post('/api/account/' + (register ? 'reg
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
     throw new GameError('Thiếu thông tin tài khoản.');
   }
-  const result = await social.authenticate(req.body,register);
-  social.logout(token(req));
+  const previous = token(req);
+  const result = await social.authenticate(req.body, register, previous);
+  disconnectSession(previous);
   res.cookie('chesshehee_session', result.token, { ...cookieOptions(req), maxAge: 30 * 86400000 });
   res.json({ account: result.account });
 }));
-app.get('/api/account', api((req,res) => res.json({ account: social.account(social.session(token(req)) ?? '') ?? null })));
+app.get('/api/account', api((req,res) => {
+  const session = token(req);
+  const account = social.account(social.session(session) ?? '') ?? null;
+  if (session && !account) res.clearCookie('chesshehee_session', cookieOptions(req));
+  res.json({ account });
+}));
 app.post('/api/account/logout', api((req,res) => {
-  social.logout(token(req));
+  const session = token(req);
+  social.logout(session);
+  disconnectSession(session);
   res.clearCookie('chesshehee_session',cookieOptions(req)).json({});
 }));
 app.get('/api/friends', api((req,res) => {
@@ -180,7 +214,7 @@ app.use('/api', apiBodyError);
 
 server.on('upgrade', (req, socket, head) => {
   if (req.url !== '/ws') {
-    if (process.env.NODE_ENV === 'production') socket.destroy();
+    if (servesBuild) socket.destroy();
     return;
   }
   const origin = req.headers.origin;
@@ -189,9 +223,22 @@ server.on('upgrade', (req, socket, head) => {
   } catch { return socket.destroy(); }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
 });
+const awaitingPong = new WeakSet<WebSocket>();
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.readyState !== WebSocket.OPEN) continue;
+    if (awaitingPong.has(ws)) ws.terminate();
+    else {
+      awaitingPong.add(ws);
+      ws.ping();
+    }
+  }
+}, 30000).unref();
+
 wss.on('connection', (ws, req) => {
   let id = '';
-  const timeout = setTimeout(() => ws.close(), 5000);
+  const timeout = setTimeout(() => ws.terminate(), 5000);
+  ws.on('pong', () => awaitingPong.delete(ws));
   ws.on('error', () => ws.terminate());
   ws.on('close', () => {
     clearTimeout(timeout);
@@ -221,16 +268,18 @@ wss.on('connection', (ws, req) => {
 });
 
 async function start() {
-  if (process.env.NODE_ENV !== 'production' && !process.argv[1].endsWith('.cjs')) {
+  if (!servesBuild) {
     const { createServer } = await import('vite');
     const vite = await createServer({ server: { middlewareMode: true, hmr: { server } }, appType: 'spa' });
     app.use(vite.middlewares);
   } else {
     const dist = path.resolve('dist');
-    app.use(express.static(dist));
-    app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+    app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y' }));
+    app.use('/assets', (_req, res) => res.sendStatus(404));
+    app.use(express.static(dist, { index: false }));
+    app.get('*', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(dist, 'index.html')));
   }
-  server.listen(Number(process.env.PORT ?? 3000), () => {
+  server.listen(port, () => {
     console.log('chesshehee listening on port', (server.address() as import('node:net').AddressInfo).port);
   });
 }

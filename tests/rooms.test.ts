@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { Chess } from 'chess.js';
+import { settle, type Room } from '../server/game';
 import { Rooms } from '../server/rooms';
 import type { RoomView } from '../src/types';
 
@@ -113,4 +116,47 @@ test('private room uses the correct rating category for both seats', () => {
   }) as RoomView;
   assert.equal(second.whitePlayer.rating, 1550);
   assert.equal(second.blackPlayer?.rating, 1580);
+});
+
+
+test('SQLite write failure keeps moves, clock and revision at their last saved values', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'chesshehee-failed-write-'));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const file = join(dir, 'rooms.sqlite');
+  const { run } = setup(file);
+  const before = run('white', 'sync');
+  const db = new DatabaseSync(file);
+  t.after(() => db.close());
+  db.exec("CREATE TRIGGER fail_room BEFORE INSERT ON rooms BEGIN SELECT RAISE(ABORT,'disk write failed'); END");
+  assert.throws(() => run('white', 'make_move', { from: 'e2', to: 'e4' }, 300), /disk write failed/);
+  assert.deepEqual(run('white', 'sync'), before);
+  db.exec('DROP TRIGGER fail_room');
+  const next = run('white', 'make_move', { from: 'e2', to: 'e4' }, 450);
+  assert.deepEqual(next.moves, ['e4']);
+  assert.equal(next.whiteTimeMs, 181550);
+  assert.equal(next.revision, before.revision + 1);
+});
+
+test('a player with only a king cannot win on time', () => {
+  const { run, t } = setup();
+  const game = new Chess('7k/8/8/8/8/8/4Q3/K7 w - - 0 1');
+  const room = { ...run('white', 'sync'), seats: { w: 'white', b: 'black' }, updatedAt: t } as Room;
+  settle(room, game, t + 180000);
+  assert.equal(room.gameOverResult?.winner, 'draw');
+});
+
+test('the server replays en passant, castling and underpromotion as legal moves', () => {
+  const { run } = setup();
+  const moves = [
+    ['e2', 'e4'], ['a7', 'a5'], ['b2', 'b4'], ['a5', 'b4'], ['e4', 'e5'],
+    ['d7', 'd5'], ['e5', 'd6'], ['b4', 'b3'], ['g1', 'f3'], ['b3', 'b2'],
+    ['f1', 'e2'], ['h7', 'h6'], ['e1', 'g1'], ['b2', 'a1', 'n'],
+  ];
+  let result: RoomView | undefined;
+  moves.forEach(([from, to, promotion], i) => {
+    result = run(i % 2 ? 'black' : 'white', 'make_move', { from, to, ...(promotion ? { promotion } : {}) }, i * 10);
+  });
+  assert.equal(result?.moves[6], 'exd6');
+  assert.equal(result?.moves[12], 'O-O');
+  assert.match(result?.moves.at(-1) ?? '', /^bxa1=N/);
 });

@@ -12,6 +12,9 @@ function tabKey() {
 
 type Snapshot = RoomView & { now: number };
 type Reply = Snapshot | { queued: boolean };
+const unavailable = 'Không tìm thấy API chesshehee ở địa chỉ này. Hãy mở bản có máy chủ để chơi online.';
+
+class MissingApi extends Error {}
 
 export function useOnline() {
   const [key] = useState(tabKey);
@@ -23,6 +26,7 @@ export function useOnline() {
   const [isConnected, setConnected] = useState(false);
   const [isChecking, setChecking] = useState(false);
   const [error, setError] = useState('');
+  const [connectionIssue, setConnectionIssue] = useState('');
   const [now, setNow] = useState(Date.now);
   const offset = useRef(0);
   const generation = useRef(0);
@@ -42,11 +46,12 @@ export function useOnline() {
       return;
     }
     const old = latest.current;
-    if (old?.roomId === data.roomId && old.revision >= data.revision) return;
+    if (old?.roomId === data.roomId && old.revision > data.revision) return;
     if (old && old.roomId !== data.roomId && !allowRoomChange) return;
-    generation.current++;
-    offset.current = data.now - Date.now();
+    offset.current = data.now - performance.now();
     setNow(data.now);
+    if (old?.roomId === data.roomId && old.revision === data.revision) return;
+    generation.current++;
     latest.current = data;
     setRoom(data);
     setSearching(false);
@@ -61,6 +66,10 @@ export function useOnline() {
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });
+    if (!response.headers.get('Content-Type')?.includes('application/json')) {
+      if (response.ok || response.status === 404) throw new MissingApi(unavailable);
+      throw new Error('Máy chủ chưa phản hồi đúng định dạng.');
+    }
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status });
     return data;
@@ -81,7 +90,10 @@ export function useOnline() {
       return true;
     } catch (err) {
       if ((err as { status?: number }).status) setError((err as Error).message);
-      else {
+      else if (err instanceof MissingApi) {
+        setConnected(false);
+        setConnectionIssue(err.message);
+      } else {
         setConnected(false);
         setError('Chưa nhận được phản hồi. Hãy kiểm tra lại bàn cờ sau khi kết nối.');
       }
@@ -95,12 +107,15 @@ export function useOnline() {
     setChecking(true);
     const start = performance.now();
     try {
-      await request('health');
+      const health = await request('health');
+      if (health?.status !== 'ok' || typeof health.timestamp !== 'number') throw new MissingApi(unavailable);
+      setConnectionIssue('');
       setPing(Math.round(performance.now() - start));
       setConnected(true);
       setType(type => type === 'ws' ? type : 'http');
-    } catch {
+    } catch (err) {
       setConnected(false);
+      setConnectionIssue(err instanceof MissingApi ? err.message : '');
     } finally {
       setChecking(false);
     }
@@ -114,9 +129,13 @@ export function useOnline() {
       socket = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws');
       socket.onmessage = event => {
         if (closed) return;
-        const msg = JSON.parse(event.data);
-        if (msg.ready) setType('ws');
-        else if (msg.roomId) receive(msg);
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg?.ready) setType('ws');
+          else if (msg?.roomId) receive(msg);
+        } catch {
+          socket.close();
+        }
       };
       socket.onopen = () => socket.send(JSON.stringify({ key }));
       socket.onclose = () => {
@@ -155,6 +174,8 @@ export function useOnline() {
         if (closed || generation.current !== version) return;
         const status = (err as { status?: number }).status;
         if (!status) setConnected(false);
+        if (status === 401) setError((err as Error).message);
+        if (err instanceof MissingApi) setConnectionIssue(err.message);
         if (status === 404) {
           clear();
           setError('Phòng đã hết hạn.');
@@ -181,14 +202,14 @@ export function useOnline() {
 
   useEffect(() => {
     if (room?.status !== 'in_progress') return;
-    const timer = setInterval(() => setNow(Date.now() + offset.current), 100);
+    const timer = setInterval(() => setNow(performance.now() + offset.current), 100);
     return () => clearInterval(timer);
   }, [room?.status]);
 
   const elapsed = room?.status === 'in_progress' ? Math.max(0, now - room.lastMoveTime) : 0;
   return {
     room, clear, command, error, isSearchingPool, connectionType, pingMs,
-    isConnected, isChecking, checkConnection,
+    isConnected, isChecking, checkConnection, connectionIssue,
     whiteTimeMs: room && Math.max(0, room.whiteTimeMs - (room.turn === 'w' ? elapsed : 0)),
     blackTimeMs: room && Math.max(0, room.blackTimeMs - (room.turn === 'b' ? elapsed : 0)),
   };

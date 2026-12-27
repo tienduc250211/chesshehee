@@ -70,6 +70,10 @@ export class Rooms {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  private publish(room: Room, chess: Chess) {
+    this.games.set(room.roomId, { room, chess });
     for (const id of Object.values(room.seats)) {
       if (room.status === 'completed') this.active.delete(id);
       else this.active.set(id, room.roomId);
@@ -89,12 +93,14 @@ export class Rooms {
     for (const [id, entry] of this.queue) {
       if (now - entry.since >= 120_000) this.queue.delete(id);
     }
-    for (const { room } of this.games.values()) {
+    for (const { room, chess } of this.games.values()) {
       if (room.status === 'in_progress') {
         const left = room.turn === 'w' ? room.whiteTimeMs : room.blackTimeMs;
         if (now - room.lastMoveTime >= left) {
-          settle(room, now);
-          this.save(room, now);
+          const next = structuredClone(room);
+          settle(next, chess, now);
+          this.save(next, now);
+          this.publish(next, chess);
         }
       } else if (now - room.updatedAt >= (room.status === 'waiting' ? 900_000 : 3600_000)) {
         this.remove(room);
@@ -114,7 +120,7 @@ export class Rooms {
     };
     if (b) room.seats.b = b.id;
     this.save(room, now, invite);
-    this.games.set(roomId, { room, chess: new Chess() });
+    this.publish(room, new Chess());
     return room;
   }
 
@@ -150,12 +156,16 @@ export class Rooms {
     if (action === 'create_room' || action === 'join_pool') {
       if (current) return view(this.games.get(current)!.room, id);
       const me = this.player(id, data, now);
-      this.queue.delete(id);
-      if (action === 'create_room') return view(this.create(me, undefined, now), id);
+      if (action === 'create_room') {
+        const room = this.create(me, undefined, now);
+        this.queue.delete(id);
+        return view(room, id);
+      }
       for (const other of this.queue.values()) {
-        if (other.tc !== me.tc || now - other.since >= 120_000) continue;
-        this.queue.delete(other.id);
+        if (other.id === id || other.tc !== me.tc || now - other.since >= 120_000) continue;
         const game = Math.random() < 0.5 ? this.create(me, other, now) : this.create(other, me, now);
+        this.queue.delete(other.id);
+        this.queue.delete(id);
         return view(game, id);
       }
       this.queue.set(id, me);
@@ -172,18 +182,31 @@ export class Rooms {
     }
     if (action === 'join_room') {
       if (current && current !== code) throw new GameError('Hãy kết thúc phòng hiện tại trước.', 409);
-      this.queue.delete(id);
       if (room.status === 'waiting' && !seat(room, id)) {
-        room.blackPlayer = this.player(id, { ...data, timeControl: room.timeControl }, now).player;
-        room.seats.b = id;
-        room.status = 'in_progress';
-        room.lastMoveTime = now;
-        this.save(room, now);
+        const next = structuredClone(room);
+        next.blackPlayer = this.player(id, { ...data, timeControl: room.timeControl }, now).player;
+        next.seats.b = id;
+        next.status = 'in_progress';
+        next.lastMoveTime = now;
+        this.save(next, now);
+        this.publish(next, chess);
+        this.queue.delete(id);
+        return view(next, id);
       }
-    } else if (action !== 'sync') {
-      act(room, chess, id, action, data, now);
-      this.save(room, now);
+      this.queue.delete(id);
+      return view(room, id);
     }
-    return view(room, id);
+    if (action === 'sync') return view(room, id);
+
+    const next = structuredClone(room);
+    try {
+      act(next, chess, id, action, data, now);
+      this.save(next, now);
+    } catch (error) {
+      if (next.moves.length > room.moves.length) chess.undo();
+      throw error;
+    }
+    this.publish(next, chess);
+    return view(next, id);
   }
 }

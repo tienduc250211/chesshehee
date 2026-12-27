@@ -1,4 +1,5 @@
 import { LocalBoard } from './LocalBoard';
+import { Modal } from './Settings';
 import React, { useState, useEffect, useMemo } from 'react';
 import type { Square } from 'chess.js';
 import type { PieceType, TimeControlKey, PlayerProfile } from '../types';
@@ -17,7 +18,6 @@ import {
   Send,
   MessageSquare,
   RotateCw,
-  Trophy,
 } from 'lucide-react';
 
 interface OnlineGameViewProps {
@@ -35,12 +35,13 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
 }) => {
   const {
     room, clear, command, error, isSearchingPool, pingMs,
-    isConnected, isChecking, checkConnection, whiteTimeMs, blackTimeMs,
+    isConnected, isChecking, checkConnection, connectionIssue, whiteTimeMs, blackTimeMs,
   } = useOnline();
   const [selectedTimeControl, setSelectedTimeControl] = useState<TimeControlKey>('3+0');
   const [inputRoomCode, setInputRoomCode] = useState(() =>
     new URLSearchParams(location.search).get('room')?.toUpperCase().slice(0, 6) || '');
   const [chatInput, setChatInput] = useState('');
+  const [dismissedResult, setDismissedResult] = useState<string>();
   const createdRoomCode = room?.status === 'waiting' ? room.roomId : null;
   const activeSession = createdRoomCode ? null : room;
   const myColor = room?.yourColor || 'w';
@@ -182,8 +183,9 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
           </form>}
           <button className="solo" onClick={onPlayBot}><Bot/>Chơi với máy</button>
         </>}
+        {!isConnected && connectionIssue && <p role="status" className="problem mt-3">{connectionIssue}</p>}
         {!isConnected && <button className="retry" onClick={checkConnection} disabled={isChecking}>
-          <RotateCw size={15}/> {isChecking ? 'Đang kết nối…' : 'Mất kết nối. Thử lại'}
+          <RotateCw size={15}/> {isChecking ? 'Đang kết nối…' : connectionIssue ? 'Kiểm tra lại' : 'Mất kết nối. Thử lại'}
         </button>}
       </section>
     </div>;
@@ -364,51 +366,29 @@ export const OnlineGameView: React.FC<OnlineGameViewProps> = ({
       </div>
     </div>
 
-      {/* Game Over Modal */}
-      {gameOverResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="bg-stone-900 border border-stone-700 rounded-xl p-6 max-w-sm w-full text-center shadow-2xl">
-            <div className="w-14 h-14 mx-auto rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center mb-4">
-              <Trophy className="w-7 h-7" />
-            </div>
-
-            <h3 className="text-lg font-bold text-stone-100 mb-1">
-              {gameOverResult.title}
-            </h3>
-            <p className="text-xs text-stone-400 mb-4 leading-relaxed">
-              {gameOverResult.reason}
-            </p>
-
-            {gameOverResult.eloChanges && (
-              <div className="bg-stone-950 border border-stone-800 rounded-lg p-3 mb-6 text-xs flex items-center justify-around font-mono">
-                <div>
-                  <span className="text-stone-400 block">Trắng:</span>
-                  <span className={`font-bold ${gameOverResult.eloChanges.white >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {gameOverResult.eloChanges.white >= 0 ? `+${gameOverResult.eloChanges.white}` : gameOverResult.eloChanges.white} Elo
-                  </span>
-                </div>
-                <div className="w-px h-6 bg-stone-800" />
-                <div>
-                  <span className="text-stone-400 block">Đen:</span>
-                  <span className={`font-bold ${gameOverResult.eloChanges.black >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {gameOverResult.eloChanges.black >= 0 ? `+${gameOverResult.eloChanges.black}` : gameOverResult.eloChanges.black} Elo
-                  </span>
-                </div>
+      {gameOverResult && dismissedResult !== activeSession.roomId && (
+        <Modal title={gameOverResult.title} close={() => setDismissedResult(activeSession.roomId)}>
+          <p className="mb-4">{gameOverResult.reason}</p>
+          {gameOverResult.eloChanges && (
+            <div className="bg-stone-950 border border-stone-800 rounded-lg p-3 mb-6 text-xs flex items-center justify-around font-mono">
+              <div>
+                <span className="text-stone-400 block">Trắng:</span>
+                <span className={`font-bold ${gameOverResult.eloChanges.white >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  {gameOverResult.eloChanges.white >= 0 ? `+${gameOverResult.eloChanges.white}` : gameOverResult.eloChanges.white} Elo
+                </span>
               </div>
-            )}
-
-            <div className="flex gap-2">
-              <button
-                onClick={() => {
-                  clear();
-                }}
-                className="flex-1 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold rounded-lg text-xs transition cursor-pointer"
-              >
-                Rời phòng / Tìm trận mới
-              </button>
+              <div className="w-px h-6 bg-stone-800" />
+              <div>
+                <span className="text-stone-400 block">Đen:</span>
+                <span className={`font-bold ${gameOverResult.eloChanges.black >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  {gameOverResult.eloChanges.black >= 0 ? `+${gameOverResult.eloChanges.black}` : gameOverResult.eloChanges.black} Elo
+                </span>
+              </div>
             </div>
-          </div>
-        </div>
+          )}
+
+          <button onClick={clear} className="play">Rời phòng / Tìm trận mới</button>
+        </Modal>
       )}
     </div>
   );

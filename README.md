@@ -53,7 +53,12 @@ Mỗi lời mời chơi có hiệu lực năm phút. Chưa có khôi phục mậ
 
 Dùng một dịch vụ hỗ trợ Docker, HTTPS, WebSocket tại đường dẫn /ws và ổ đĩa bền vững. Gắn ổ đĩa vào /data và chọn cổng 3000. Dùng một bản chạy duy nhất để mọi người vào cùng phòng và cùng cơ sở dữ liệu. Sau khi triển khai, gửi URL HTTPS của dịch vụ cho bạn bè.
 
-Nếu bản Vercel chỉ chạy Vite và phát nội dung từ `dist/`, nó chỉ có frontend. Tài khoản, bạn bè, Elo và phòng online cần máy chủ Node của dự án trên cùng địa chỉ. Endpoint `/api/health` phải trả JSON khi triển khai đủ hai phần.
+Nếu mở được trang nhưng không chơi online được, hãy kiểm tra trên chính địa chỉ đang mở:
+
+1. `GET /api/health` cần trả HTTP 200 với JSON có `status: "ok"`. HTML hoặc HTTP 404 thường cho thấy URL đang phục vụ frontend tĩnh hoặc thiếu định tuyến đến API. HTTP 5xx cho thấy cần xem log của máy chủ.
+2. Khi vào sảnh, mở Network trong trình duyệt và kiểm tra `/ws`. Kết nối bình thường bắt đầu bằng HTTP 101 rồi nhận `{"ready":true}`. Nếu proxy chặn WebSocket nhưng API HTTP vẫn dùng được, trò chơi đồng bộ bằng HTTP và có thể chậm hơn.
+3. Nếu đăng nhập mất sau khi làm mới trang, kiểm tra phản hồi đăng nhập có đặt cookie `chesshehee_session` và các yêu cầu tiếp theo gửi cookie trên cùng địa chỉ. Proxy HTTPS cần truyền `X-Forwarded-Proto: https` và giữ đúng host. Đừng chia sẻ giá trị cookie.
+4. Dùng `npm run build && npm start` để chạy cả ứng dụng. Nếu Vercel chỉ chạy Vite và phục vụ `dist/`, tính năng tài khoản, bạn bè, Elo và phòng online cần triển khai thêm máy chủ Node với SQLite lưu lâu dài. Build frontend thành công chỉ xác nhận được phần giao diện.
 
 Có thể chạy container trên một máy chủ bạn quản lý bằng các lệnh sau, rồi cấu hình HTTPS ở proxy phía trước ứng dụng.
 

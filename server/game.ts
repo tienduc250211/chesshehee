@@ -33,13 +33,19 @@ export function finish(room: Room, winner: PieceColor | 'draw', reason: string) 
 }
 
 // The same deadline applies on every transport, even between timer callbacks.
-export function settle(room: Room, now: number) {
+export function settle(room: Room, chess: Chess, now: number) {
   if (room.status !== 'in_progress') return;
   const key = room.turn === 'w' ? 'whiteTimeMs' : 'blackTimeMs';
   const elapsed = Math.max(0, now - room.lastMoveTime);
   room[key] = Math.max(0, room[key] - elapsed);
   room.lastMoveTime += elapsed;
-  if (room[key] === 0) finish(room, room.turn === 'w' ? 'b' : 'w', 'Hết thời gian thi đấu.');
+  if (room[key] === 0) {
+    const winner = room.turn === 'w' ? 'b' : 'w';
+    const canHaveMatingMaterial = chess.board().some(rank =>
+      rank.some(piece => piece?.color === winner && piece.type !== 'k'));
+    finish(room, canHaveMatingMaterial ? winner : 'draw', canHaveMatingMaterial ?
+      'Hết thời gian thi đấu.' : 'Hòa do hết giờ và đối thủ chỉ còn vua.');
+  }
 }
 
 export function act(room: Room, chess: Chess, id: string, action: string,
@@ -47,7 +53,7 @@ export function act(room: Room, chess: Chess, id: string, action: string,
   const color = seat(room, id);
   if (!color) throw new GameError('Bạn chỉ có quyền xem ván đấu.', 403);
   if (room.status !== 'in_progress') throw new GameError('Ván đấu chưa bắt đầu hoặc đã kết thúc.', 409);
-  settle(room, now);
+  settle(room, chess, now);
   if (room.gameOverResult) return;
   const other = color === 'w' ? 'b' : 'w';
   switch (action) {

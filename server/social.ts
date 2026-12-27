@@ -38,7 +38,7 @@ export class Social {
     if (token) this.db.prepare('DELETE FROM sessions WHERE token=?').run(digest(token));
   }
 
-  async authenticate(data: Record<string, unknown>, register: boolean) {
+  async authenticate(data: Record<string, unknown>, register: boolean, previous?: string) {
     const handle = typeof data.handle === 'string' ? data.handle.trim().toLowerCase() : '';
     const password = typeof data.password === 'string' ? data.password : '';
     if (!handlePattern.test(handle) || password.length < 10 || password.length > 128) {
@@ -67,6 +67,7 @@ export class Social {
       const now = Date.now();
       this.db.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
       this.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token), id, now + 30 * 86400000);
+      this.logout(previous);
       const account = this.account(id);
       this.db.exec('COMMIT');
       return { token, account };

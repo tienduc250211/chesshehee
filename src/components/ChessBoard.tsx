@@ -27,6 +27,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 }) => {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: Square; to: Square } | null>(null);
+  const boardRef = React.useRef<HTMLDivElement>(null);
+  const promotionRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pendingPromotion) promotionRef.current?.querySelector('button')?.focus();
+  }, [pendingPromotion]);
   const [currentThemeKey, setCurrentThemeKey] = useState<BoardThemeKey>(themeKey || getSavedBoardTheme());
 
   useEffect(() => {
@@ -153,12 +158,17 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     play(selectedSquare, square);
   };
 
+  const closePromotion = (square: Square) => {
+    setPendingPromotion(null);
+    boardRef.current?.querySelector<HTMLElement>(`[data-square="${square}"]`)?.focus();
+  };
+
   const handlePromotionSelect = (pieceType: PieceType) => {
     if (!pendingPromotion) return;
     if (onMove) {
       onMove(pendingPromotion.from, pendingPromotion.to, pieceType);
     }
-    setPendingPromotion(null);
+    closePromotion(pendingPromotion.to);
     setSelectedSquare(null);
   };
 
@@ -184,7 +194,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
       {/* Main Board Container */}
       <div className="relative board-surface">
-        <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
+        <div ref={boardRef} className="grid grid-cols-8 grid-rows-8 w-full h-full">
           {ranks.map((rank, rankIdx) =>
             files.map((file, fileIdx) => {
               const square = `${file}${rank}` as Square;
@@ -213,6 +223,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 <div
                   key={square}
                   id={`square-${square}`}
+                  data-square={square}
                   role="button"
                   aria-label={square + (piece ? ', ' + names[piece.type] + (piece.color === 'w' ? ' trắng' : ' đen') : '')}
                   aria-pressed={isSelected}
@@ -303,7 +314,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         {/* Promotion Dialog Modal */}
         {pendingPromotion && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-            <div className="bg-stone-900 text-stone-100 rounded-xl p-5 shadow-2xl border border-stone-700 max-w-xs w-full text-center">
+            <div ref={promotionRef} role="group" aria-label="Phong cấp tốt" onKeyDown={event => {
+              if (event.key === 'Escape') closePromotion(pendingPromotion.from);
+            }} className="bg-stone-900 text-stone-100 rounded-xl p-5 shadow-2xl border border-stone-700 max-w-xs w-full text-center">
               <h3 className="text-sm font-medium tracking-wide uppercase text-stone-300 mb-3">
                 Phong cấp tốt
               </h3>
@@ -322,7 +335,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 ))}
               </div>
               <button
-                onClick={() => setPendingPromotion(null)}
+                onClick={() => closePromotion(pendingPromotion.from)}
                 className="mt-4 text-xs text-stone-400 hover:text-stone-100 underline cursor-pointer"
               >
                 Hủy nước đi
